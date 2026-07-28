@@ -206,6 +206,20 @@ tempCodeRunnerFile.py
 # Ruff stuff:
 .ruff_cache/
 
+# Generated demo integration datasets
+/demo/data/
+/demo/node_modules/
+/demo/.next/
+/demo/.open-next/
+/demo/out/
+/demo/.wrangler-dry-run/
+/demo/tsconfig.tsbuildinfo
+!/demo/lib/
+!/demo/lib/**
+
+# Persisted decompression of the tracked FIX log test resource
+/python/tests/resources/fix_logs.txt
+
 # PyPI configuration file
 .pypirc
 

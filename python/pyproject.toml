@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "saga"
+version = "0.1.0"
+description = "Time-oriented models for recording global trading activity"
+readme = { text = "Time-oriented models for recording global trading activity.", content-type = "text/plain" }
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = []
+dependencies = [
+    "pyarrow>=15",
+    "polars>=1.40",
+    "sortedcontainers>=2.4",
+    "typing-extensions>=4",
+    "xxhash>=3.6",
+]
+
+[project.urls]
+Repository = "https://github.com/Platob/saga"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+]
+spark = [
+    "pyarrow>=18",
+    "pyspark[sql]>=4",
+]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
