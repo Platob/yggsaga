@@ -82,6 +82,8 @@ Observed rules:
 
 - tag 60 is event time; tag 52 is creation time;
 - tags 49 and 56 retain sender/target direction;
+- demo captures treat `49=ABC` as a reserved placeholder quality error while
+  retaining the original session value and FIX evidence;
 - tag 44 is the primary Order price;
 - tag 151 is remaining Order quantity;
 - fallback remaining quantity is non-negative `38 - 14`;
@@ -122,14 +124,14 @@ At a new timestamp:
 2. clear local event lists;
 3. apply Orders using `with_previous()`;
 4. apply Executions without previous-Execution merging;
-5. retain each side's latest non-null Execution price and use it for an
-   unpriced Order with defined quantity;
+5. retain each side's latest non-null Execution price together with its
+   currency and use both for an unpriced Order with defined quantity;
 6. synthesize linked Order consumption only when remaining quantity is not
    authoritative;
 7. update side KPIs incrementally.
 
 Persist best price, count, total quantity, side VWAP, cross-side Book VWAP,
-side-last Execution prices, their Book-level mean, spread, midpoint,
+side-last Execution prices and currencies, their Book-level mean, spread, midpoint,
 imbalance, compact `OrderLimit`s, full live Orders, and full local
 Order/Execution events. Frontend labels use “Last exec”, not “Last trade”.
 
@@ -184,9 +186,14 @@ Routes are Overview, Ingestion, Trading, Trades, Audit, and Presentation.
 - Trading loads only one instrument and distinguishes empty, one-sided,
   two-sided, and crossed Books; show local Orders/Executions with currency and
   quantity units.
+- Rejected Book Order events retain an explicit `reject_reason`; surface it
+  prominently in Book-side and flattened Order modals when defined.
 - Trades reads the final Trade resource and audits exact-Unix BUY/SELL flows.
 - Presentation maps live results to business understanding, acquisition,
   infrastructure, modelization, KPIs, assumptions, controls, and trade-offs.
+- Presentation schema tables list every persisted field name, exact physical
+  type, nullability, and business description; keep them aligned with the
+  PyArrow schemas and `docs/schema-reference.md`.
 - Audit loads a lightweight final-table index and fetches bounded flattened
   Order or Execution detail pages on demand.
 - Use black surfaces, white primary data, red actions/asks/errors, green

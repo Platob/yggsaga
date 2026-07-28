@@ -15,6 +15,7 @@ from saga import (
     InstrumentBookRecorder,
     Message,
     MessageRecorder,
+    Currency,
     State,
 )
 
@@ -210,17 +211,17 @@ def test_instrument_book_recorder_yields_changed_unique_times(
 ) -> None:
     messages = [
         Message.from_fix_line(
-            "8=FIX.4.4|35=D|11=B1|55=AAPL|54=1|44=10|38=2|",
+            "8=FIX.4.4|35=D|11=B1|55=AAPL|54=1|15=USD|44=10|38=2|",
             unix=10,
             runix=10,
         ),
         Message.from_fix_line(
-            "8=FIX.4.4|35=D|11=A1|55=AAPL|54=2|44=11|38=3|",
+            "8=FIX.4.4|35=D|11=A1|55=AAPL|54=2|15=USD|44=11|38=3|",
             unix=10,
             runix=10,
         ),
         Message.from_fix_line(
-            "8=FIX.4.4|35=8|17=E1|55=AAPL|54=1|31=10|32=1|",
+            "8=FIX.4.4|35=8|17=E1|55=AAPL|54=1|15=USD|31=10|32=1|",
             unix=20,
             runix=20,
         ),
@@ -252,10 +253,16 @@ def test_instrument_book_recorder_yields_changed_unique_times(
     assert batches[0].column("bid_qty")[0].as_py() == 2
     assert batches[0].column("ask_qty")[0].as_py() == 3
     assert batches[0].column("vwap")[0].as_py() == Decimal("10.6")
+    assert batches[0].column("ccy")[0].as_py() == int(Currency.USD)
+    assert batches[1].column("bid_ccy")[0].as_py() == int(Currency.USD)
     assert batches[0].column("last_exec_px")[0].as_py() is None
     assert batches[1].column("last_exec_px")[0].as_py() == 10
     assert batches[0].column("bid_last_px")[0].as_py() is None
     assert batches[1].column("bid_last_px")[0].as_py() == 10
+    assert (
+        batches[1].column("bid_last_ccy")[0].as_py()
+        == int(Currency.USD)
+    )
     assert batches[1].column("ask_last_px")[0].as_py() is None
     assert batches[0].column("spread")[0].as_py() == 1
     assert batches[0].column("mid_px")[0].as_py() == Decimal("10.5")

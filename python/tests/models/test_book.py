@@ -3,7 +3,7 @@ from decimal import Decimal
 from inspect import isabstract, signature
 from typing import get_type_hints
 
-from saga import RecordType, Side, State
+from saga import Currency, RecordType, Side, State
 from saga.models.book import (
     E,
     O,
@@ -33,8 +33,9 @@ def test_book_models_are_concrete_operation_dataclasses() -> None:
     assert is_dataclass(Book)
     assert not isabstract(BookSide)
     assert not isabstract(Book)
-    assert [field.name for field in fields(BookSide)][-4:] == [
+    assert [field.name for field in fields(BookSide)][-5:] == [
         "last_px",
+        "last_ccy",
         "orders",
         "alive",
         "executions",
@@ -371,7 +372,8 @@ def test_book_side_rejects_an_unidentified_empty_order() -> None:
     assert side.add_orders([empty]) == 1
     assert side.orders[-1].state is State.REJECTED
     assert side.orders[-1].reject_reason == (
-        "missing price, quantity, and lifecycle state"
+        "book replay rejected order: missing price, quantity, and "
+        "lifecycle state after lifecycle completion"
     )
     assert not side.alive
 
@@ -528,6 +530,7 @@ def test_book_side_forwards_last_trade_to_unpriced_quantified_orders() -> None:
         runix=10,
         side=Side.BUY,
         px=Decimal("101.25"),
+        ccy=Currency.USD,
         qty=Decimal("1"),
     )
     order = Order(
@@ -542,8 +545,10 @@ def test_book_side_forwards_last_trade_to_unpriced_quantified_orders() -> None:
 
     assert side.add_executions([execution]) == 1
     assert side.last_px == Decimal("101.25")
+    assert side.last_ccy is Currency.USD
     assert side.add_orders([order]) == 1
     assert side.orders[-1].px == Decimal("101.25")
+    assert side.orders[-1].ccy is Currency.USD
     assert side.best_px() == Decimal("101.25")
 
     unpriced_execution = Execution(
@@ -556,6 +561,7 @@ def test_book_side_forwards_last_trade_to_unpriced_quantified_orders() -> None:
     )
     assert side.add_executions([unpriced_execution]) == 1
     assert side.last_px == Decimal("101.25")
+    assert side.last_ccy is Currency.USD
 
 
 def test_book_splits_two_sided_executions_without_lifecycle_merging() -> None:

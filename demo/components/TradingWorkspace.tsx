@@ -48,6 +48,7 @@ import {
   formatUtcDate,
   formatUtcDateTime,
   formatUtcTime,
+  instrumentQuoteCurrency,
 } from "@/lib/utils";
 
 const numberFormat = new Intl.NumberFormat("en-US");
@@ -465,12 +466,14 @@ function BookSidePanels({
     <>
       <div className="book-side-summary-grid">
         <BookSideSummary
+          instrument={instrument}
           side="bid"
           snapshot={snapshot}
           loading={loading}
           onOpen={() => setOpenSide("bid")}
         />
         <BookSideSummary
+          instrument={instrument}
           side="ask"
           snapshot={snapshot}
           loading={loading}
@@ -490,11 +493,13 @@ function BookSidePanels({
 }
 
 function BookSideSummary({
+  instrument,
   side,
   snapshot,
   loading,
   onOpen,
 }: {
+  instrument: string;
   side: BookSideName;
   snapshot?: BookSnapshot;
   loading: boolean;
@@ -520,13 +525,12 @@ function BookSideSummary({
   const sideExecutions = side === "bid"
     ? snapshot?.bidExecutionEvents ?? []
     : snapshot?.askExecutionEvents ?? [];
-  const ccy =
-    sideOrders.find((order) => order.ccy)?.ccy ??
-    sideExecutions.find((execution) => execution.ccy)?.ccy ??
-    snapshot?.liveOrders.find(
-      (order) => order.side === expectedSide && order.ccy,
-    )?.ccy ??
-    "CCY";
+  const ccy = sideBookCurrency(snapshot, side, instrument);
+  const lastExecCcy = sideLastExecutionCurrency(
+    snapshot,
+    side,
+    instrument,
+  );
   const unit =
     sideOrders.find((order) => order.unit)?.unit ??
     sideExecutions.find((execution) => execution.unit)?.unit ??
@@ -563,7 +567,10 @@ function BookSideSummary({
               <SideKpi label={`Best · ${ccy}`} value={formatPrice(levels[0]?.px)} />
               <SideKpi label={`Total · ${unit}`} value={formatPrice(quantity)} />
               <SideKpi label={`VWAP · ${ccy}`} value={formatPrice(vwap)} />
-              <SideKpi label={`Last exec · ${ccy}`} value={formatPrice(lastPx)} />
+              <SideKpi
+                label={`Last exec · ${lastExecCcy}`}
+                value={formatPrice(lastPx)}
+              />
               <SideKpi label="Levels" value={String(levels.length)} />
               <SideKpi label="Executions" value={String(executions)} />
               <SideKpi label="Indicative" value={String(indicative)} />
@@ -637,6 +644,36 @@ function SideKpi({
   );
 }
 
+function sideBookCurrency(
+  snapshot: BookSnapshot | undefined,
+  side: BookSideName,
+  instrument: string,
+) {
+  const sideCurrency =
+    side === "bid" ? snapshot?.bidCcy : snapshot?.askCcy;
+  return (
+    sideCurrency ??
+    snapshot?.ccy ??
+    instrumentQuoteCurrency(instrument) ??
+    "—"
+  );
+}
+
+function sideLastExecutionCurrency(
+  snapshot: BookSnapshot | undefined,
+  side: BookSideName,
+  instrument: string,
+) {
+  const executionCurrency =
+    side === "bid"
+      ? snapshot?.bidLastCcy
+      : snapshot?.askLastCcy;
+  return (
+    executionCurrency ??
+    sideBookCurrency(snapshot, side, instrument)
+  );
+}
+
 function BookSideModal({
   instrument,
   side,
@@ -661,17 +698,21 @@ function BookSideModal({
   const executions = side === "bid"
     ? snapshot.bidExecutionEvents
     : snapshot.askExecutionEvents;
+  const rejectedOrderEvents = orderEvents.filter(
+    (order) => Boolean(order.rejectReason),
+  );
   const quantity = side === "bid" ? snapshot.bidQty : snapshot.askQty;
   const vwap = side === "bid" ? snapshot.bidVwap : snapshot.askVwap;
   const lastPx = side === "bid"
     ? snapshot.bidLastPx
     : snapshot.askLastPx;
   const label = side === "bid" ? "Bid" : "Ask";
-  const ccy =
-    orderEvents.find((order) => order.ccy)?.ccy ??
-    executions.find((execution) => execution.ccy)?.ccy ??
-    liveOrders.find((order) => order.ccy)?.ccy ??
-    "CCY";
+  const ccy = sideBookCurrency(snapshot, side, instrument);
+  const lastExecCcy = sideLastExecutionCurrency(
+    snapshot,
+    side,
+    instrument,
+  );
   const unit =
     orderEvents.find((order) => order.unit)?.unit ??
     executions.find((execution) => execution.unit)?.unit ??
@@ -722,11 +763,33 @@ function BookSideModal({
           <SideKpi label={`Best · ${ccy}`} value={formatPrice(levels[0]?.px)} />
           <SideKpi label={`Total · ${unit}`} value={formatPrice(quantity)} />
           <SideKpi label={`VWAP · ${ccy}`} value={formatPrice(vwap)} />
-          <SideKpi label={`Last exec · ${ccy}`} value={formatPrice(lastPx)} />
+          <SideKpi
+            label={`Last exec · ${lastExecCcy}`}
+            value={formatPrice(lastPx)}
+          />
           <SideKpi label="Depth levels" value={String(levels.length)} />
           <SideKpi label="Live orders" value={String(liveOrders.length)} />
           <SideKpi label="Local executions" value={String(executions.length)} />
         </div>
+
+        {rejectedOrderEvents.length > 0 && (
+          <div className="book-rejection-summary" role="alert">
+            <ShieldCheck size={16} />
+            <div>
+              <strong>
+                {rejectedOrderEvents.length} rejected Order event
+                {rejectedOrderEvents.length === 1 ? "" : "s"}
+              </strong>
+              {rejectedOrderEvents.map((order) => (
+                <p key={order.hash}>
+                  {order.orderId ?? order.clientId ?? order.hash.slice(0, 12)}
+                  {" · "}
+                  {order.rejectReason}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="side-modal-content">
           <SideDetailSection title="Price levels" count={levels.length}>
@@ -1246,7 +1309,9 @@ function ExecutionSide({
                 <strong>{formatPrice(execution.px)}</strong>
                 <small>
                   {formatPrice(execution.qty)} {execution.unit ?? "QTY"} ·{" "}
-                  {execution.ccy ?? "CCY"}
+                  {execution.ccy ??
+                    instrumentQuoteCurrency(execution.instrument) ??
+                    "—"}
                 </small>
               </span>
               <span>

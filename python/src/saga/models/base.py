@@ -851,6 +851,15 @@ def _structured_fix_values(
     fix_errors: dict[int, str],
 ) -> dict[str, object]:
     msg_type = _fix_value(fix_tags, 35)
+    sender_session_code = _fix_value(fix_tags, 49)
+    if sender_session_code == "ABC":
+        _set_fix_error(
+            fix_errors,
+            49,
+            ValueError(
+                "reserved demo SenderCompID placeholder: 'ABC'"
+            ),
+        )
     mic_tag = 207 if _fix_value(fix_tags, 207) is not None else 100
     record_type = _record_type_from_fix_msg_type(
         msg_type,
@@ -872,7 +881,7 @@ def _structured_fix_values(
             fix_tags,
             fix_errors,
         ),
-        "sender_session_code": _fix_value(fix_tags, 49),
+        "sender_session_code": sender_session_code,
         "target_session_code": _fix_value(fix_tags, 56),
         "symbol": _first_fix_value(fix_tags, 55) or "",
         "state": state,

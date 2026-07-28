@@ -890,6 +890,22 @@ def test_message_retains_unsupported_fix_version_with_parse_error() -> None:
     assert 8 in message.fix_errors
 
 
+def test_message_flags_reserved_demo_sender_session_placeholder() -> None:
+    message = Message.from_fix_line(
+        "8=FIX.4.4|35=D|49=ABC|56=VENUE|11=ORDER-1|",
+        unix=1,
+        runix=1,
+    )
+
+    assert isinstance(message, Message)
+    assert message.sender_session_code == "ABC"
+    assert message.fix_tags[49] == ["ABC"]
+    assert message.fix_errors is not None
+    assert message.fix_errors[49] == (
+        "ValueError: reserved demo SenderCompID placeholder: 'ABC'"
+    )
+
+
 def test_record_retains_every_repeated_fix_tag_in_source_order() -> None:
     record = Message.from_fix_line(
         "8=FIX.4.4|35=8|39=2|448=TRADER|448=DESK|",

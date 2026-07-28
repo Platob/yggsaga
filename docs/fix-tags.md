@@ -46,6 +46,12 @@ Raw values remain in `Message.fix_tags` even when Saga does not model them.
 | 150 | ExecType | 0 | 2,000 | 2,000 | order-versus-execution classification |
 | 526 | SecondaryClOrdID | 174 | 388 | 562 | client order ID fallback |
 
+The demo quality profile reserves `ABC` as an intentionally invalid
+`SenderCompID`. A source value of `49=ABC` is retained in
+`sender_session_code` and `fix_tags`, while `fix_errors[49]` records
+`ValueError: reserved demo SenderCompID placeholder: 'ABC'`. This is a
+dataset-specific quality example, not a universal FIX restriction.
+
 ## Price and quantity evidence in this archive
 
 The fixture has a deliberately sparse market projection:

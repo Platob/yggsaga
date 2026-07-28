@@ -30,6 +30,7 @@ import {
   formatCompact,
   formatPrice,
   formatUtcDateTime,
+  instrumentQuoteCurrency,
 } from "@/lib/utils";
 
 export function TradeWorkspace() {
@@ -229,7 +230,11 @@ export function TradeWorkspace() {
                   </span>
                   <span>
                     <strong>{formatPrice(trade.px)}</strong>
-                    <small>{trade.ccy ?? "CCY"}</small>
+                    <small>
+                      {trade.ccy ??
+                        instrumentQuoteCurrency(trade.instrument) ??
+                        "—"}
+                    </small>
                   </span>
                   <span className="buy">
                     <strong>{formatPrice(trade.buyQty)}</strong>
@@ -289,6 +294,10 @@ function TradeModal({
   trade: TradeRecord;
   onClose: () => void;
 }) {
+  const fallbackCcy =
+    trade.ccy ??
+    instrumentQuoteCurrency(trade.instrument) ??
+    "—";
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -310,7 +319,7 @@ function TradeModal({
             <h2>{trade.instrument} execution exchange</h2>
             <p>
               {formatUtcDateTime(trade.unix)} · {formatPrice(trade.px)}{" "}
-              {trade.ccy ?? "CCY"} · {formatPrice(trade.qty)}{" "}
+              {fallbackCcy} · {formatPrice(trade.qty)}{" "}
               {trade.unit ?? "QTY"}
             </p>
           </div>
@@ -328,11 +337,13 @@ function TradeModal({
             label="BUY executions"
             side="buy"
             executions={trade.buyExecutions}
+            fallbackCcy={fallbackCcy}
           />
           <ExecutionExchange
             label="SELL executions"
             side="sell"
             executions={trade.sellExecutions}
+            fallbackCcy={fallbackCcy}
           />
         </div>
       </section>
@@ -344,10 +355,12 @@ function ExecutionExchange({
   label,
   side,
   executions,
+  fallbackCcy,
 }: {
   label: string;
   side: "buy" | "sell";
   executions: BookExecution[];
+  fallbackCcy: string;
 }) {
   return (
     <section className={cn("trade-exchange", side)}>
@@ -366,7 +379,10 @@ function ExecutionExchange({
         {executions.map((execution) => (
           <article key={execution.hash}>
             <span>
-              <strong>{formatPrice(execution.px)} {execution.ccy ?? "CCY"}</strong>
+              <strong>
+                {formatPrice(execution.px)}{" "}
+                {execution.ccy ?? fallbackCcy}
+              </strong>
               <small>{formatPrice(execution.qty)} {execution.unit ?? "QTY"}</small>
             </span>
             <span>

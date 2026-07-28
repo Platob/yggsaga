@@ -3,9 +3,7 @@
 import {
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   ChevronRight,
-  ClipboardCheck,
   Database,
   Filter,
   Link2,
@@ -46,8 +44,6 @@ import {
 } from "@/lib/utils";
 
 const DISPLAY_PAGE_SIZE = 20;
-const FOCUS_CLIENT_ID = "c0114d7a";
-
 type AuditDetail = AuditOrder | AuditExecution;
 
 export function AuditWorkspace() {
@@ -174,16 +170,6 @@ export function AuditWorkspace() {
     safePage * DISPLAY_PAGE_SIZE,
     (safePage + 1) * DISPLAY_PAGE_SIZE,
   );
-  const focusOrders =
-    audit?.orders
-      .filter((value) => value.clientId === FOCUS_CLIENT_ID)
-      .sort(compareUnix) ?? [];
-  const focusXhash = focusOrders[0]?.xhash;
-  const focusExecutions =
-    audit?.executions
-      .filter((value) => focusXhash && value.links.includes(focusXhash))
-      .sort(compareUnix) ?? [];
-
   return (
     <div className="workspace-page audit-workspace">
       <div className="workspace-header">
@@ -254,13 +240,6 @@ export function AuditWorkspace() {
           loading={loading}
         />
       </section>
-
-      <LifecycleSpotlight
-        orders={focusOrders}
-        executions={focusExecutions}
-        onSelect={setSelected}
-        loading={loading}
-      />
 
       <Card className="audit-table-card">
         <CardHeader>
@@ -416,68 +395,6 @@ export function AuditWorkspace() {
   );
 }
 
-function LifecycleSpotlight({
-  orders,
-  executions,
-  onSelect,
-  loading,
-}: {
-  orders: AuditIndexEntry[];
-  executions: AuditIndexEntry[];
-  onSelect: (entry: AuditIndexEntry) => void;
-  loading: boolean;
-}) {
-  const events = [...orders, ...executions].sort(compareUnix);
-  return (
-    <Card className="lifecycle-spotlight">
-      <CardHeader>
-        <div>
-          <span className="section-kicker">Lifecycle spotlight</span>
-          <CardTitle>MSFT / {FOCUS_CLIENT_ID}</CardTitle>
-          <CardDescription>
-            New Order → venue acknowledgement → complete fill from the
-            supplied FIX sequence.
-          </CardDescription>
-        </div>
-        <Badge variant="success">
-          <CheckCircle2 size={13} />
-          {orders.length} Order · {executions.length} Execution
-        </Badge>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <Skeleton className="spotlight-skeleton" />
-        ) : (
-          <div className="lifecycle-flow">
-            {events.map((event, index) => (
-              <button
-                type="button"
-                key={`${event.kind}-${event.hash}`}
-                onClick={() => onSelect(event)}
-              >
-                <span className="lifecycle-marker">
-                  {index + 1}
-                </span>
-                <small>{event.kind === "orders" ? "ORDER" : "EXECUTION"}</small>
-                <strong>{event.state}</strong>
-                <span>{formatUtcDateTime(event.unix)}</span>
-                <span>
-                  {formatPrice(event.px)} × {formatPrice(event.qty)}
-                </span>
-              </button>
-            ))}
-            {!events.length && (
-              <div className="audit-empty">
-                Lifecycle not present in the current flattened dataset.
-              </div>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
 function AuditKpi({
   label,
   value,
@@ -615,6 +532,15 @@ function AuditModal({
           </span>
           <Badge variant="success">Parquet read-back</Badge>
         </div>
+        {order?.rejectReason && (
+          <div className="book-rejection-summary" role="alert">
+            <ShieldCheck size={16} />
+            <div>
+              <strong>Book rejection reason</strong>
+              <p>{order.rejectReason}</p>
+            </div>
+          </div>
+        )}
         {loading ? (
           <div className="audit-modal-loading">
             {Array.from({ length: 12 }).map((_, index) => (
@@ -656,9 +582,6 @@ function unique(values: string[]) {
   return [...new Set(values)].sort();
 }
 
-function compareUnix(left: AuditIndexEntry, right: AuditIndexEntry) {
-  return Number(BigInt(left.unix) - BigInt(right.unix));
-}
 
 function stateVariant(state: string) {
   if (state === "FILLED" || state === "ACTIVE") return "success" as const;

@@ -453,6 +453,11 @@ def snapshot_row(row: dict[str, object]) -> dict[str, object]:
         ),
         "time": unix_iso(unix),
         "instrument": row["instrument"],
+        "ccy": (
+            None
+            if row["ccy"] is None
+            else Currency(row["ccy"]).name
+        ),
         "bids": levels(row["bid_live_orders"], reverse=True),
         "asks": levels(row["ask_live_orders"], reverse=False),
         "liveOrders": bid_live_orders + ask_live_orders,
@@ -476,10 +481,30 @@ def snapshot_row(row: dict[str, object]) -> dict[str, object]:
         ],
         "bidQty": number(row["bid_qty"]),
         "askQty": number(row["ask_qty"]),
+        "bidCcy": (
+            None
+            if row["bid_ccy"] is None
+            else Currency(row["bid_ccy"]).name
+        ),
+        "askCcy": (
+            None
+            if row["ask_ccy"] is None
+            else Currency(row["ask_ccy"]).name
+        ),
         "bidVwap": number(row["bid_vwap"]),
         "askVwap": number(row["ask_vwap"]),
         "bidLastPx": number(row["bid_last_px"]),
         "askLastPx": number(row["ask_last_px"]),
+        "bidLastCcy": (
+            None
+            if row["bid_last_ccy"] is None
+            else Currency(row["bid_last_ccy"]).name
+        ),
+        "askLastCcy": (
+            None
+            if row["ask_last_ccy"] is None
+            else Currency(row["ask_last_ccy"]).name
+        ),
         "vwap": number(row["vwap"]),
         "lastExecPx": number(row["last_exec_px"]),
         "spread": number(row["spread"]),

@@ -33,11 +33,20 @@ import {
   formatCompact,
   formatUtcDateTime,
 } from "@/lib/utils";
+import {
+  DATASET_SCHEMAS,
+  type DatasetSchema,
+} from "@/lib/schema-reference";
 
 export function PresentationWorkspace() {
   const [revision, setRevision] = useState(() => Date.now());
+  const [activeSchemaName, setActiveSchemaName] =
+    useState<DatasetSchema["name"]>("Message");
   const { manifest, loading, error } = useDiskManifest(revision);
   const summary = manifest?.summary;
+  const activeSchema =
+    DATASET_SCHEMAS.find(({ name }) => name === activeSchemaName) ??
+    DATASET_SCHEMAS[0];
   const parseSuccess = summary
     ? (1 - summary.parseErrorRate) * 100
     : 0;
@@ -301,24 +310,72 @@ export function PresentationWorkspace() {
 └─ scripts/{run_pipeline,build_demo_data}.py`}</pre>
           </div>
         </div>
-        <div className="presentation-schema-matrix">
-          <div className="schema-matrix-head">
-            <span>Schema</span>
-            <span>Identity & time</span>
-            <span>Domain payload</span>
-            <span>Lineage</span>
+        <div className="presentation-schema-dictionary">
+          <div
+            aria-label="Persisted data schemas"
+            className="schema-dataset-tabs"
+            role="tablist"
+          >
+            {DATASET_SCHEMAS.map((schema) => (
+              <button
+                aria-selected={schema.name === activeSchema.name}
+                className={schema.name === activeSchema.name ? "active" : ""}
+                key={schema.name}
+                onClick={() => setActiveSchemaName(schema.name)}
+                role="tab"
+                type="button"
+              >
+                <strong>{schema.name}</strong>
+                <span>{schema.fields.length} fields</span>
+              </button>
+            ))}
           </div>
-          {[
-            ["Message", "hash, xhash, unix/cunix/runix, rtype", "instrument, state, side, px/ccy, qty/unit, fix_tags/errors", "source bytes → normalized role"],
-            ["Book", "hash, xhash, unix/sunix, instrument", "BBO, side/global VWAP, last Execution mean, depth, local events", "sorted Messages → instrument state"],
-            ["Order", "hash, xhash, version, book_*", "IDs, state, px/ccy, qty/unit, reject_reason", "Book.order_events → flat row"],
-            ["Execution", "hash, xhash, unix, book_*", "state, px/ccy, qty/unit, Order links", "Book.executions → flat row"],
-            ["Trade", "hash, xhash, unix, book_*", "BUY/SELL Executions, VWAP, gross/net qty", "exact instrument/Unix Execution group"],
-          ].map((row) => (
-            <div key={row[0]}>
-              {row.map((value) => <span key={value}>{value}</span>)}
+          <div className="schema-contract">
+            <div>
+              <span>Physical path</span>
+              <code>{activeSchema.path}</code>
             </div>
-          ))}
+            <div>
+              <span>Row grain</span>
+              <strong>{activeSchema.grain}</strong>
+            </div>
+            <div>
+              <span>Unique key</span>
+              <code>{activeSchema.key}</code>
+            </div>
+            <div>
+              <span>Hive partitions</span>
+              <code>{activeSchema.partitions}</code>
+            </div>
+          </div>
+          <div className="schema-field-table-wrap" role="tabpanel">
+            <table className="schema-field-table">
+              <thead>
+                <tr>
+                  <th>Field name</th>
+                  <th>Physical type</th>
+                  <th>Nullable</th>
+                  <th>Business description</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeSchema.fields.map((schemaField) => (
+                  <tr key={schemaField.name}>
+                    <td><code>{schemaField.name}</code></td>
+                    <td><code>{schemaField.type}</code></td>
+                    <td>
+                      <Badge
+                        variant={schemaField.nullable ? "secondary" : "success"}
+                      >
+                        {schemaField.nullable ? "Yes" : "No"}
+                      </Badge>
+                    </td>
+                    <td>{schemaField.description}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 

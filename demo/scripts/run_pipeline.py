@@ -129,8 +129,13 @@ def validate_live_books(books: pl.DataFrame) -> int:
         "ask_live_orders",
         "vwap",
         "last_exec_px",
+        "ccy",
+        "bid_ccy",
+        "ask_ccy",
         "bid_last_px",
+        "bid_last_ccy",
         "ask_last_px",
+        "ask_last_ccy",
     ).iter_rows(named=True):
         if row["bid_execution_count"] != len(row["bid_executions"]):
             raise ValueError("bid execution count does not match events")
@@ -210,6 +215,21 @@ def validate_live_books(books: pl.DataFrame) -> int:
             raise ValueError(
                 "Book last Execution mean does not match side prices"
             )
+        for side in ("bid", "ask"):
+            if (
+                row[f"{side}_last_px"] is not None
+                and row[f"{side}_last_ccy"] is None
+            ):
+                raise ValueError(
+                    f"{side} last Execution price has no currency"
+                )
+            if (
+                row[f"{side}_last_ccy"] is not None
+                and row[f"{side}_ccy"] is None
+            ):
+                raise ValueError(
+                    f"{side} carried currency is missing from Book"
+                )
         maximum_live = max(maximum_live, live_count)
     final_books = (
         books.sort(["instrument", "unix"])

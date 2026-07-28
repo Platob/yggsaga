@@ -66,6 +66,7 @@ export type BookSnapshot = {
   sunix: string | null;
   time: string;
   instrument: string;
+  ccy: string | null;
   bids: BookLevel[];
   asks: BookLevel[];
   liveOrders: BookOrder[];
@@ -78,10 +79,14 @@ export type BookSnapshot = {
   askExecutionEvents: BookExecution[];
   bidQty: number | null;
   askQty: number | null;
+  bidCcy: string | null;
+  askCcy: string | null;
   bidVwap: number | null;
   askVwap: number | null;
   bidLastPx: number | null;
   askLastPx: number | null;
+  bidLastCcy: string | null;
+  askLastCcy: string | null;
   vwap: number | null;
   lastExecPx: number | null;
   spread: number | null;

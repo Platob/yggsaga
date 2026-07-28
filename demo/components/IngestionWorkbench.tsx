@@ -14,7 +14,6 @@ import {
   Hash,
   Layers3,
   ListTree,
-  Plus,
   Shuffle,
   RefreshCw,
   Search,
@@ -252,16 +251,6 @@ export function IngestionWorkbench() {
         />
       </section>
 
-      <CustomRecordBuilder
-        running={running}
-        onRun={(lines) =>
-          runInput(
-            new TextEncoder().encode(lines.join("\n")).buffer,
-            "custom-records.log",
-          )
-        }
-      />
-
       <section className="ingestion-operations-grid">
         <PipelineWorkflow
           progress={progress}
@@ -291,183 +280,6 @@ export function IngestionWorkbench() {
         loading={loading || indexLoading}
       />
     </div>
-  );
-}
-
-function CustomRecordBuilder({
-  running,
-  onRun,
-}: {
-  running: boolean;
-  onRun: (lines: string[]) => Promise<void>;
-}) {
-  const [instrument, setInstrument] = useState("MSFT");
-  const [side, setSide] = useState("1");
-  const [price, setPrice] = useState("433.70");
-  const [quantity, setQuantity] = useState("10");
-  const [currency, setCurrency] = useState("USD");
-  const [unit, setUnit] = useState("SHARE");
-  const [records, setRecords] = useState<string[]>([]);
-
-  function makeRecord(
-    values: {
-      instrument: string;
-      side: string;
-      price: string;
-      quantity: string;
-      currency: string;
-      unit: string;
-    },
-    index: number,
-  ) {
-    const instant = new Date(Date.now() + index);
-    const iso = instant.toISOString();
-    const envelope = iso.replace("T", " ").replace("Z", "");
-    const fixTime = iso
-      .replace(/[-:]/g, "")
-      .replace("T", "-")
-      .replace("Z", "");
-    return (
-      `${envelope} [CUSTOM] (INFO) : ` +
-      "8=FIX.4.4|35=D|49=SAGA_CUSTOM|56=DEMO_VENUE|" +
-      `52=${fixTime}|60=${fixTime}|11=CUSTOM-${instant.getTime()}-${index}|` +
-      `55=${values.instrument.toUpperCase()}|54=${values.side}|` +
-      `15=${values.currency.toUpperCase()}|44=${values.price}|` +
-      `38=${values.quantity}|996=${values.unit.toUpperCase()}|`
-    );
-  }
-
-  function addRecord() {
-    if (!instrument.trim() || !price.trim() || !quantity.trim()) return;
-    setRecords((current) => [
-      ...current,
-      makeRecord(
-        { instrument, side, price, quantity, currency, unit },
-        current.length,
-      ),
-    ]);
-  }
-
-  function randomize() {
-    const symbols = ["AAPL", "MSFT", "EURUSD", "BTCUSD"];
-    const generated = Array.from({ length: 12 }, (_, index) => {
-      const symbol = symbols[index % symbols.length];
-      const value = 50 + ((index * 7919) % 42_000) / 100;
-      return makeRecord(
-        {
-          instrument: symbol,
-          side: index % 2 ? "2" : "1",
-          price: value.toFixed(symbol === "EURUSD" ? 4 : 2),
-          quantity: String(1 + ((index * 17) % 75)),
-          currency: "USD",
-          unit: symbol.includes("USD") ? "UNIT" : "SHARE",
-        },
-        records.length + index,
-      );
-    });
-    setRecords((current) => [...current, ...generated]);
-  }
-
-  return (
-    <Card className="custom-record-card">
-      <CardHeader>
-        <div>
-          <span className="section-kicker">Source-agnostic test bench</span>
-          <CardTitle>Custom record staging</CardTitle>
-          <CardDescription>
-            Create typed FIX inputs or generate deterministic samples. Staged
-            records use the same parse, deduplicate, instrument fan-out, Book,
-            and discovery workflow as files.
-          </CardDescription>
-        </div>
-        <Badge variant={records.length ? "warning" : "secondary"}>
-          {records.length} staged
-        </Badge>
-      </CardHeader>
-      <CardContent>
-        <div className="custom-record-form">
-          <label>
-            Instrument
-            <input
-              value={instrument}
-              onChange={(event) => setInstrument(event.target.value)}
-            />
-          </label>
-          <label>
-            Side
-            <select
-              value={side}
-              onChange={(event) => setSide(event.target.value)}
-            >
-              <option value="1">BUY</option>
-              <option value="2">SELL</option>
-            </select>
-          </label>
-          <label>
-            Price
-            <input
-              inputMode="decimal"
-              value={price}
-              onChange={(event) => setPrice(event.target.value)}
-            />
-          </label>
-          <label>
-            Quantity
-            <input
-              inputMode="decimal"
-              value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
-            />
-          </label>
-          <label>
-            Currency
-            <input
-              maxLength={3}
-              value={currency}
-              onChange={(event) => setCurrency(event.target.value)}
-            />
-          </label>
-          <label>
-            Quantity unit
-            <input
-              value={unit}
-              onChange={(event) => setUnit(event.target.value)}
-            />
-          </label>
-        </div>
-        <div className="custom-record-actions">
-          <Button variant="outline" onClick={addRecord} disabled={running}>
-            <Plus size={15} />
-            Add record
-          </Button>
-          <Button variant="secondary" onClick={randomize} disabled={running}>
-            <Shuffle size={15} />
-            Generate 12
-          </Button>
-          <Button
-            onClick={() => void onRun(records)}
-            disabled={running || !records.length}
-          >
-            <Database size={15} />
-            Run staged Messages
-          </Button>
-          {records.length > 0 && (
-            <Button
-              variant="ghost"
-              onClick={() => setRecords([])}
-              disabled={running}
-            >
-              <X size={15} />
-              Clear
-            </Button>
-          )}
-          <span>
-            Python `MessageRecorder.add_messages()` can persist the same
-            custom list together with ZIP or text sources.
-          </span>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 

@@ -74,6 +74,9 @@ its key, transformation, physical schema, and `demo/data/...` partition. The
 filesystem panel shows authoritative Parquet alongside the bounded
 `demo/public/data/...` resources used by each frontend route. The detailed
 reference is [Lineage, schemas, and filesystem](lineage-and-filesystem.md).
+Use the Presentation dataset tabs to show exact field names, PyArrow types,
+nullability, and business meaning. The Markdown equivalent is the
+[persisted schema reference](schema-reference.md).
 
 ## Quality assurance
 
@@ -113,7 +116,7 @@ The raw Message remains unchanged, which allows every inference to be audited.
 | source rows | 3,000 |
 | normalized Messages | 3,478 |
 | hash uniqueness | 100.00% |
-| parse success | 91.86% |
+| parse success | 83.18% |
 | Book states | 3,005 |
 | Order / Execution / Trade rows | 3,000 / 478 / 478 |
 | instruments | 7 |

@@ -26,6 +26,11 @@ in-memory branch.
 All hashes and Unix timestamps are signed int64. Prices and quantities use
 `Decimal(38,18)`. Enum values are compact integers.
 
+The canonical [persisted schema reference](schema-reference.md) lists every
+field name, exact PyArrow type, nullability contract, and business
+description. The Presentation page renders the same five dataset contracts
+as selectable field tables.
+
 ### Message
 
 | Group | Columns |
@@ -45,7 +50,7 @@ Grain: one normalized protocol role. Unique key: `(rtype, hash)`.
 |---|---|
 | identity | `hash`, `xhash`, `unix`, `sunix`, `instrument_symbol` |
 | book-level measures | `vwap`, `last_exec_px`, spread, midpoint, imbalance |
-| side measures | bid/ask count, best price, quantity, VWAP, last Execution price |
+| side measures | bid/ask count, currency, best price, quantity, VWAP, last Execution price/currency |
 | depth | bid/ask `OrderLimit` arrays and full live Order arrays |
 | local events | bid/ask Order-event and Execution arrays |
 | partitions | `instrument`, `unix_date` |
@@ -131,4 +136,3 @@ demo/
 - Trades requests the generated Trade analysis resource.
 - Refresh actions append a revision and every persisted request uses
   `cache: no-store`.
-

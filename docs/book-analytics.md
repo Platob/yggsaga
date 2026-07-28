@@ -42,7 +42,10 @@ Unix, price, quantity, and indicative flag.
 
 Execution quantity is newly filled quantity, never cumulative tag 14.
 Executions are not passed through `with_previous()`.
-Each accepted priced Execution updates its side-local last Execution price.
+Each accepted priced Execution updates its side-local last Execution price
+and currency. Both values carry across later Book events. Displays fall back
+to the side/Book currency and finally a quote currency encoded in the
+instrument symbol, rather than presenting an unqualified `CCY` placeholder.
 That value crosses Book timestamps; an unpriced Execution never clears it.
 
 When an Execution links to a live Order and no authoritative remaining
@@ -59,7 +62,7 @@ For each side:
 | active count | number of live Order lifecycles |
 | best price | highest bid or lowest ask |
 | total quantity | sum of defined live quantity |
-| last Execution price | latest non-null Execution price on that side |
+| last Execution price/currency | latest non-null Execution price and its paired currency on that side |
 | VWAP | `sum(price × quantity) / sum(priced quantity)` |
 | Book VWAP | quantity-weighted price across both live sides |
 | last Execution mean | mean of one or two defined side-last prices |
@@ -93,6 +96,8 @@ the prior event state represented by the snapshot.
 | Crossed Books | 26 |
 | Maximum simultaneous live Orders | 5 |
 | Final live Orders | 0 |
+| Last Execution prices missing currency | 0 |
+| Book-rejected Orders with explicit reasons | 621 |
 
 The flattened Order and Execution datasets contain 3,000 and 478 rows,
 exactly matching Book-local event lists.
@@ -105,6 +110,8 @@ Trading loads one instrument file at a time. It shows:
 - bid/ask ladder and indicative liquidity;
 - full live Order details and lifecycle times;
 - timestamp-local bid/ask Execution tapes;
+- carried last-Execution price/currency labels without generic placeholders;
+- explicit Book rejection reasons in side and audit modals;
 - spread, midpoint, imbalance, and operational KPIs.
 
 The dark terminal visual system uses black surfaces, white data, red

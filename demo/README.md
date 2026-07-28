@@ -5,8 +5,8 @@ The demo is the visible integration of the source-to-analytics workflow.
 ## Pages
 
 - `/` — business objective, workflow, and validated dataset summary;
-- `/ingestion` — ZIP/text upload, custom record staging, deterministic sample
-  generation, instrument workers, KPIs, paginated Messages, and parse errors;
+- `/ingestion` — ZIP/text upload, bundled sample replay, instrument workers,
+  KPIs, paginated Messages, and parse-error details;
 - `/trading` — UTC Book replay, live depth, local Order/Execution events,
   explicit price currency and quantity units, and market statistics;
 - `/trades` — exact-Unix BUY/SELL Execution exchange analysis from the final
@@ -14,6 +14,10 @@ The demo is the visible integration of the source-to-analytics workflow.
 - `/audit` — lifecycle filters and bounded detail modals backed by final Order
   and Execution tables;
 - `/presentation` — a 60-minute evidence-led project narrative and live KPIs.
+
+The Presentation schema dictionary exposes Message, Book, Order, Execution,
+and Trade field names with physical types, nullability, and business
+descriptions.
 
 ## Data flow
 
@@ -90,7 +94,7 @@ use `cache: no-store`.
 - 3,005 Books;
 - 3,000 flattened Orders, 478 flattened Executions, and 478 Trades;
 - seven independent instrument workers;
-- 154 Python tests and a passing production build.
+- 155 Python tests and a passing production build.
 
 ## Commands
 

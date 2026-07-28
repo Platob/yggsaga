@@ -5,6 +5,8 @@ order-book snapshots, and flat Order, Execution, and Trade tables. The repositor
 contains the Python data pipeline, tests, documentation, and a refreshable
 Next.js operations console.
 
+**Live website:** [https://saga-market-replay.nifill.chatgpt.site/](https://saga-market-replay.nifill.chatgpt.site/)
+
 ## Business understanding
 
 Trading captures are valuable only when each observation is traceable, time
@@ -150,9 +152,10 @@ are signed int64. Encoded enums use compact integer representations.
 | Source rows / bytes | 3,000 / 662,065 |
 | Persisted Messages | 3,478 |
 | Hash uniqueness | 100.00% |
-| Parse success | 91.86% |
+| Parse success | 83.18% |
 | Orders / Executions | 3,000 / 478 |
 | Cancelled / filled states | 522 / 956 |
+| Book-rejected Orders with reasons | 621 |
 | Instruments / Message partitions | 7 / 7 |
 | Event / scheduled Books | 3,000 / 5 |
 | Total Books | 3,005 |
@@ -160,7 +163,7 @@ are signed int64. Encoded enums use compact integer representations.
 | Transaction-time Trade rows | 478 |
 | Order / Execution partitions | 7 / 7 |
 | Maximum live Orders / final live Orders | 5 / 0 |
-| Python tests | 154 passed |
+| Python tests | 155 passed |
 
 ## Frontend
 
@@ -209,5 +212,6 @@ npm run build:cloudflare
 - [Trade analysis](docs/trade-analysis.md)
 - [60-minute presentation guide](docs/presentation-guide.md)
 - [Lineage, schemas, and demo filesystem](docs/lineage-and-filesystem.md)
+- [Persisted schema field reference](docs/schema-reference.md)
 - [FIX tag inventory](docs/fix-tags.md)
 - [FIX 4.2/4.4 decisions](docs/fix-versions.md)

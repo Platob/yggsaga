@@ -115,18 +115,23 @@ _BOOK_SCHEMA = pa.schema(
         pa.field("unix", pa.int64(), nullable=False),
         pa.field("sunix", pa.int64()),
         pa.field("instrument_symbol", pa.string(), nullable=False),
+        pa.field("ccy", pa.int64()),
         pa.field("vwap", pa.decimal128(38, 18)),
         pa.field("last_exec_px", pa.decimal128(38, 18)),
         pa.field("bid_count", pa.int64(), nullable=False),
+        pa.field("bid_ccy", pa.int64()),
         pa.field("bid_px", pa.decimal128(38, 18)),
         pa.field("bid_qty", pa.decimal128(38, 18)),
         pa.field("bid_vwap", pa.decimal128(38, 18)),
         pa.field("bid_last_px", pa.decimal128(38, 18)),
+        pa.field("bid_last_ccy", pa.int64()),
         pa.field("ask_count", pa.int64(), nullable=False),
+        pa.field("ask_ccy", pa.int64()),
         pa.field("ask_px", pa.decimal128(38, 18)),
         pa.field("ask_qty", pa.decimal128(38, 18)),
         pa.field("ask_vwap", pa.decimal128(38, 18)),
         pa.field("ask_last_px", pa.decimal128(38, 18)),
+        pa.field("ask_last_ccy", pa.int64()),
         pa.field("spread", pa.decimal128(38, 18)),
         pa.field("mid_px", pa.decimal128(38, 18)),
         pa.field("imbalance", pa.decimal128(38, 18)),
@@ -999,24 +1004,48 @@ def _book_row(book: Book) -> dict[str, object]:
         )
         / total_quantity
     )
+    book_ccy = (
+        book.bid.last_ccy
+        or book.ask.last_ccy
+        or book.bid.ccy
+        or book.ask.ccy
+        or book.ccy
+    )
     return {
         "hash": book.hash,
         "xhash": book.xhash,
         "unix": book.unix,
         "sunix": book.sunix,
         "instrument_symbol": book.instrument_symbol or book.symbol,
+        "ccy": None if book_ccy is None else int(book_ccy),
         "vwap": _metric_decimal(book.vwap()),
         "last_exec_px": _metric_decimal(book.last_exec_px()),
         "bid_count": book.bid.order_count(),
+        "bid_ccy": (
+            None if book.bid.ccy is None else int(book.bid.ccy)
+        ),
         "bid_px": bid_px,
         "bid_qty": bid_qty,
         "bid_vwap": _metric_decimal(book.bid.vwap()),
         "bid_last_px": book.bid.last_px,
+        "bid_last_ccy": (
+            None
+            if book.bid.last_ccy is None
+            else int(book.bid.last_ccy)
+        ),
         "ask_count": book.ask.order_count(),
+        "ask_ccy": (
+            None if book.ask.ccy is None else int(book.ask.ccy)
+        ),
         "ask_px": ask_px,
         "ask_qty": ask_qty,
         "ask_vwap": _metric_decimal(book.ask.vwap()),
         "ask_last_px": book.ask.last_px,
+        "ask_last_ccy": (
+            None
+            if book.ask.last_ccy is None
+            else int(book.ask.last_ccy)
+        ),
         "spread": spread,
         "mid_px": mid_px,
         "imbalance": _metric_decimal(imbalance),

@@ -25,6 +25,7 @@ flowchart LR
 7. [Trade analysis](trade-analysis.md)
 8. [60-minute presentation guide](presentation-guide.md)
 9. [Lineage, schemas, and demo filesystem](lineage-and-filesystem.md)
+10. [Persisted schema field reference](schema-reference.md)
 
 Protocol references:
 

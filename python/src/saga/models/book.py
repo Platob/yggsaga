@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Generic, TypeVar
+from typing import Generic, TypeVar, cast
 
-from saga.enums import RecordType, Side, State
+from saga.enums import Currency, RecordType, Side, State
 from sortedcontainers import SortedDict
 
 from .base import Message, _decimal_from_fix_tags, int_hash64
@@ -69,6 +69,7 @@ class BookSide(Operation, Generic[O, E]):
     """One typed side of a composed order book."""
 
     last_px: Decimal | None = None
+    last_ccy: Currency | None = None
     orders: list[O] = field(default_factory=list)
     alive: SortedDict[OrderKey, O] = field(
         default_factory=SortedDict,
@@ -83,6 +84,11 @@ class BookSide(Operation, Generic[O, E]):
             Decimal,
         ):
             raise TypeError("last_px must be a Decimal or None")
+        if self.last_ccy is not None:
+            self.last_ccy = cast(
+                Currency,
+                Currency.from_(self.last_ccy),
+            )
         if not isinstance(self.orders, list) or not all(
             isinstance(order, Order) for order in self.orders
         ):
@@ -237,7 +243,14 @@ class BookSide(Operation, Generic[O, E]):
                     and order.qty is not None
                     and self.last_px is not None
                 ):
-                    priced = order.replace(px=self.last_px)
+                    priced = order.replace(
+                        px=self.last_px,
+                        ccy=(
+                            order.ccy
+                            or self.last_ccy
+                            or self.ccy
+                        ),
+                    )
                     if not isinstance(priced, Order):
                         raise TypeError(
                             "last-trade price completion did not "
@@ -252,8 +265,9 @@ class BookSide(Operation, Generic[O, E]):
                     rejected = order.replace(
                         state=State.REJECTED,
                         reject_reason=(
-                            "missing price, quantity, "
-                            "and lifecycle state"
+                            "book replay rejected order: missing "
+                            "price, quantity, and lifecycle state "
+                            "after lifecycle completion"
                         ),
                     )
                     if not isinstance(rejected, Order):
@@ -261,6 +275,24 @@ class BookSide(Operation, Generic[O, E]):
                             "order rejection did not return an Order"
                         )
                     order = rejected
+                elif (
+                    order.state is State.REJECTED
+                    and order.reject_reason is None
+                ):
+                    rejected = order.replace(
+                        reject_reason=(
+                            "book replay retained a source-rejected "
+                            "order without a venue reason"
+                        ),
+                    )
+                    if not isinstance(rejected, Order):
+                        raise TypeError(
+                            "order rejection message did not "
+                            "return an Order"
+                        )
+                    order = rejected
+                if order.ccy is not None:
+                    self.ccy = order.ccy
                 self._remove_alive_order(order.xhash)
                 self.orders.append(order)
                 latest_orders[order.xhash] = order
@@ -315,8 +347,15 @@ class BookSide(Operation, Generic[O, E]):
                     continue
                 self.executions.append(execution)
                 execution_hashes.add(execution.hash)
+                if execution.ccy is not None:
+                    self.ccy = execution.ccy
                 if execution.px is not None:
                     self.last_px = execution.px
+                    self.last_ccy = (
+                        execution.ccy
+                        or self.last_ccy
+                        or self.ccy
+                    )
                 self.unix = max(self.unix, execution.unix)
                 for synthetic in self._execution_order_events(
                     execution,
@@ -343,6 +382,8 @@ class BookSide(Operation, Generic[O, E]):
         for order in self.orders:
             latest_orders[order.xhash] = order
             order_xhash_by_hash[order.hash] = order.xhash
+            if order.ccy is not None:
+                self.ccy = order.ccy
         self.__dict__["_latest_orders_by_xhash"] = latest_orders
         self.__dict__["_order_xhash_by_hash"] = order_xhash_by_hash
         self.__dict__["_previous_orders_by_xhash"] = {}
@@ -366,6 +407,11 @@ class BookSide(Operation, Generic[O, E]):
         for execution in reversed(self.executions):
             if execution.px is not None:
                 self.last_px = execution.px
+                self.last_ccy = (
+                    execution.ccy
+                    or self.last_ccy
+                    or self.ccy
+                )
                 break
         self.__dict__["_explicit_quantity_hashes"] = {
             order.hash for order in self.orders if order.qty is not None
@@ -467,7 +513,11 @@ class BookSide(Operation, Generic[O, E]):
 
     def _complete_execution(self, execution: E) -> E:
         """Fill sparse executions from their current Order transition."""
-        if execution.px is not None and execution.qty is not None:
+        if (
+            execution.px is not None
+            and execution.qty is not None
+            and execution.ccy is not None
+        ):
             return execution
         latest_orders = self.__dict__["_latest_orders_by_xhash"]
         previous_orders = self.__dict__["_previous_orders_by_xhash"]
@@ -480,6 +530,7 @@ class BookSide(Operation, Generic[O, E]):
         }
         price = execution.px
         quantity = execution.qty
+        currency = execution.ccy
         for xhash in sorted(
             value for value in linked_xhashes if value is not None
         ):
@@ -488,6 +539,8 @@ class BookSide(Operation, Generic[O, E]):
             source = previous or current
             if price is None and source is not None:
                 price = source.px
+            if currency is None and source is not None:
+                currency = source.ccy
             if quantity is None and previous is not None:
                 if (
                     previous.qty is not None
@@ -502,13 +555,26 @@ class BookSide(Operation, Generic[O, E]):
                     and execution.state is State.FILLED
                 ):
                     quantity = previous.qty
-            if price is not None and quantity is not None:
+            if (
+                price is not None
+                and quantity is not None
+                and currency is not None
+            ):
                 break
         if price is not None and quantity is None:
             quantity = Decimal(1)
-        if price is execution.px and quantity is execution.qty:
+        currency = currency or self.last_ccy or self.ccy
+        if (
+            price is execution.px
+            and quantity is execution.qty
+            and currency is execution.ccy
+        ):
             return execution
-        completed = execution.replace(px=price, qty=quantity)
+        completed = execution.replace(
+            px=price,
+            qty=quantity,
+            ccy=currency,
+        )
         if not isinstance(completed, Execution):
             raise TypeError(
                 "execution completion did not return an Execution"

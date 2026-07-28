@@ -25,6 +25,37 @@ export function formatPrice(value: number | null | undefined) {
   }).format(value);
 }
 
+const quoteCurrencies = [
+  "USD",
+  "EUR",
+  "GBP",
+  "JPY",
+  "CHF",
+  "CAD",
+  "AUD",
+  "NZD",
+  "CNY",
+  "HKD",
+  "SGD",
+  "BTC",
+  "ETH",
+];
+
+export function instrumentQuoteCurrency(
+  instrument: string | null | undefined,
+) {
+  const compact = (instrument ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
+  return (
+    quoteCurrencies.find(
+      (currency) =>
+        compact.length > currency.length &&
+        compact.endsWith(currency),
+    ) ?? null
+  );
+}
+
 function utcDate(value: string | number): Date | null {
   try {
     const date =

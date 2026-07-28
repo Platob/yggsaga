@@ -7,7 +7,9 @@ import type {
   DemoDataset,
   InstrumentPipelineTask,
   PipelineStage,
+  RecordError,
 } from "@/lib/types";
+import { instrumentQuoteCurrency } from "@/lib/utils";
 
 type Tags = Map<number, string[]>;
 
@@ -45,6 +47,7 @@ type ParsedMessage = {
   indicative: boolean;
   byteSize: number;
   pairedExecutionHash: string | null;
+  errors: RecordError[];
 };
 
 type Progress = {
@@ -328,6 +331,15 @@ function parseLine(line: string): ParsedMessage[] | null {
 
   const execType = tag(tags, 150);
   const fixVersion = tag(tags, 8);
+  const senderSession = tag(tags, 49);
+  const errors: RecordError[] =
+    senderSession === "ABC"
+      ? [{
+          tag: 49,
+          reason:
+            "ValueError: reserved demo SenderCompID placeholder: 'ABC'",
+        }]
+      : [];
   const executionTypes =
     fixVersion === "FIX.4.2"
       ? ["1", "2"]
@@ -428,7 +440,7 @@ function parseLine(line: string): ParsedMessage[] | null {
     px: operation.px,
     qty,
     mic: tag(tags, 207, 100) ?? "UNKNOWN",
-    senderSession: tag(tags, 49),
+    senderSession,
     targetSession: tag(tags, 56),
     account: tag(tags, 1, 109, 115),
     user: tag(tags, 448, 553, 50, 57),
@@ -444,6 +456,7 @@ function parseLine(line: string): ParsedMessage[] | null {
     indicative: ["R", "S"].includes(msgType),
     byteSize: new TextEncoder().encode(line).byteLength,
     pairedExecutionHash: null,
+    errors,
   };
   if (message.rtype !== "EXECUTION") {
     return [message];
@@ -623,6 +636,8 @@ function snapshot(
   executions: ParsedMessage[],
   orderEvents: ParsedMessage[],
   lastTradePx: Record<"BUY" | "SELL", number | null>,
+  lastTradeCcy: Record<"BUY" | "SELL", string | null>,
+  lastKnownCcy: Record<"BUY" | "SELL", string | null>,
   sourceUnixMs: number | null = null,
 ): BookSnapshot {
   const bids = levels(orders, "BUY");
@@ -675,11 +690,23 @@ function snapshot(
     lastTradePx.BUY,
     lastTradePx.SELL,
   ].filter((value): value is number => value !== null);
+  const instrumentCcy = instrumentQuoteCurrency(instrument);
+  const bidCcy = lastKnownCcy.BUY ?? instrumentCcy;
+  const askCcy = lastKnownCcy.SELL ?? instrumentCcy;
+  const bidLastCcy =
+    lastTradePx.BUY === null
+      ? null
+      : lastTradeCcy.BUY ?? bidCcy;
+  const askLastCcy =
+    lastTradePx.SELL === null
+      ? null
+      : lastTradeCcy.SELL ?? askCcy;
   return {
     unix: toNanos(unixMs),
     sunix: sourceUnixMs === null ? null : toNanos(sourceUnixMs),
     time: new Date(unixMs).toISOString(),
     instrument,
+    ccy: bidCcy ?? askCcy,
     bids,
     asks,
     liveOrders: [...orders.values()].map(bookOrder),
@@ -700,10 +727,14 @@ function snapshot(
       .map(bookExecution),
     bidQty: bid.qty,
     askQty: ask.qty,
+    bidCcy,
+    askCcy,
     bidVwap: bid.vwap,
     askVwap: ask.vwap,
     bidLastPx: lastTradePx.BUY,
     askLastPx: lastTradePx.SELL,
+    bidLastCcy,
+    askLastCcy,
     vwap:
       vwapQty && (bid.vwap !== null || ask.vwap !== null)
         ? (
@@ -758,6 +789,14 @@ function generateBooks(messages: ParsedMessage[]) {
       BUY: null,
       SELL: null,
     };
+    const lastTradeCcy: Record<"BUY" | "SELL", string | null> = {
+      BUY: null,
+      SELL: null,
+    };
+    const lastKnownCcy: Record<"BUY" | "SELL", string | null> = {
+      BUY: instrumentQuoteCurrency(instrument),
+      SELL: instrumentQuoteCurrency(instrument),
+    };
     const timeline: BookSnapshot[] = [];
     let currentUnix: number | null = null;
     let changed = false;
@@ -773,6 +812,8 @@ function generateBooks(messages: ParsedMessage[]) {
               executions,
               orderEvents,
               lastTradePx,
+              lastTradeCcy,
+              lastKnownCcy,
             ),
           );
         }
@@ -789,6 +830,8 @@ function generateBooks(messages: ParsedMessage[]) {
                 [],
                 [],
                 lastTradePx,
+                lastTradeCcy,
+                lastKnownCcy,
                 currentUnix,
               ),
             );
@@ -801,6 +844,12 @@ function generateBooks(messages: ParsedMessage[]) {
         executionHashes = new Set<string>();
       }
       currentUnix = message.unixMs;
+      if (
+        message.ccy &&
+        (message.side === "BUY" || message.side === "SELL")
+      ) {
+        lastKnownCcy[message.side] = message.ccy;
+      }
       if (message.rtype === "ORDER") {
         const previous = orders.get(message.lifecycle);
         let nextQty = message.qty ?? previous?.qty ?? null;
@@ -834,7 +883,12 @@ function generateBooks(messages: ParsedMessage[]) {
         ) {
           nextState = "REJECTED";
           rejectReason =
-            "missing price, quantity, and lifecycle state";
+            "book replay rejected order: missing price, quantity, " +
+            "and lifecycle state after lifecycle completion";
+        } else if (nextState === "REJECTED" && !rejectReason) {
+          rejectReason =
+            "book replay retained a source-rejected order without " +
+            "a venue reason";
         }
         const updated = {
           ...message,
@@ -843,6 +897,13 @@ function generateBooks(messages: ParsedMessage[]) {
           venueId: message.venueId ?? previous?.venueId ?? null,
           side: message.side ?? previous?.side ?? null,
           px: nextPx,
+          ccy:
+            message.ccy ??
+            previous?.ccy ??
+            (effectiveSide === "BUY" || effectiveSide === "SELL"
+              ? lastTradeCcy[effectiveSide] ??
+                lastKnownCcy[effectiveSide]
+              : null),
           qty: nextQty,
           state: nextState,
           rejectReason,
@@ -872,6 +933,8 @@ function generateBooks(messages: ParsedMessage[]) {
           (message.side === "BUY" || message.side === "SELL")
         ) {
           lastTradePx[message.side] = message.px;
+          lastTradeCcy[message.side] =
+            message.ccy ?? lastKnownCcy[message.side];
         }
         if (message.orderLifecycle) {
           const order = orders.get(message.orderLifecycle);
@@ -914,6 +977,8 @@ function generateBooks(messages: ParsedMessage[]) {
           executions,
           orderEvents,
           lastTradePx,
+          lastTradeCcy,
+          lastKnownCcy,
         ),
       );
     }
@@ -967,11 +1032,11 @@ export async function processFixInput(
     content.split(/\r?\n/).filter(Boolean),
   );
   const parsed: ParsedMessage[] = [];
-  let parseErrors = 0;
+  let invalidLineCount = 0;
   for (let index = 0; index < lines.length; index += 1) {
     const messages = parseLine(lines[index]);
     if (messages) parsed.push(...messages);
-    else parseErrors += 1;
+    else invalidLineCount += 1;
     if (index % 250 === 0) {
       onProgress({
         progress: 28 + Math.round((index / lines.length) * 32),
@@ -1161,6 +1226,9 @@ export async function processFixInput(
     {},
     ...results.map((result) => result.snapshots),
   ) as Record<string, BookSnapshot[]>;
+  const parseErrors =
+    invalidLineCount +
+    unique.filter((message) => message.errors.length > 0).length;
 
   onProgress({
     progress: 100,
@@ -1242,8 +1310,8 @@ export async function processFixInput(
         unit: message.unit,
         version: message.version,
         byteSize: message.byteSize,
-        errorCount: 0,
-        errors: [],
+        errorCount: message.errors.length,
+        errors: message.errors,
         tagCount: message.tagCount,
       })),
     quality: {
@@ -1253,7 +1321,7 @@ export async function processFixInput(
         0,
       ),
       duplicateMessages: lines.length - new Set(lines).size,
-      parseErrorRate: lines.length ? parseErrors / lines.length : 0,
+      parseErrorRate: unique.length ? parseErrors / unique.length : 0,
       messagePartitions: new Set(
         unique.map(
           (message) =>

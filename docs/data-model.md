@@ -85,9 +85,9 @@ matching when the source does not provide a shared trade identifier.
 `BookSide.orders` and `BookSide.executions` are local event lists.
 `BookSide.alive` contains only the latest live Order per lifecycle in
 side-aware best-price priority.
-`BookSide.last_px` is the latest non-null Execution price for that side. It
-is carried between timestamps and completes an unpriced Order only when that
-Order has a defined quantity.
+`BookSide.last_px` and `last_ccy` are the latest non-null Execution price and
+its currency for that side. They are carried together between timestamps and
+complete an unpriced Order only when that Order has a defined quantity.
 
 At Book level, `vwap()` weights every priced live Order across both sides.
 `last_exec_px()` returns the mean of defined side-last Execution prices: one
@@ -98,7 +98,7 @@ One Book row contains:
 | Group | Columns |
 |---|---|
 | identity | hash, xhash, Unix, snapshot Unix, instrument |
-| bid/ask KPIs | count, best price, total quantity, VWAP, last Execution price |
+| bid/ask KPIs | count, currency, best price, total quantity, VWAP, last Execution price/currency |
 | book KPIs | cross-side VWAP and side-last Execution mean price |
 | cross KPIs | spread, midpoint, imbalance |
 | compact depth | bid/ask `OrderLimit` lists |
@@ -134,4 +134,6 @@ repeating unchanged state at every snapshot.
 - repeated links/tags: Arrow lists or maps;
 - nullable source semantics remain nullable.
 
-This layout is directly readable by PyArrow, Polars, and Spark.
+This layout is directly readable by PyArrow, Polars, and Spark. See the
+[persisted schema reference](schema-reference.md) for tables containing every
+field name, physical type, nullability rule, and business description.
