@@ -58,25 +58,30 @@ Hive partitions: `instrument/unix_date`.
 | `sunix` | `int64` | Yes | Last represented event time for a scheduled snapshot. |
 | `instrument_symbol` | `string` | No | Instrument whose market state is represented. |
 | `ccy` | `int64` | Yes | Last known Book price currency used as a side fallback. |
+| `unit` | `string` | Yes | Last known Book quantity unit used as a side fallback. |
 | `vwap` | `decimal128(38,18)` | Yes | Quantity-weighted price across all priced live Orders. |
 | `last_exec_px` | `decimal128(38,18)` | Yes | One side's last Execution price or the mean of both defined sides. |
 | `bid_count` | `int64` | No | Number of live bid Orders. |
 | `bid_ccy` | `int64` | Yes | Last known bid-side price currency. |
+| `bid_unit` | `string` | Yes | Last known bid-side quantity unit. |
 | `bid_px` | `decimal128(38,18)` | Yes | Best live bid price. |
 | `bid_qty` | `decimal128(38,18)` | Yes | Total live bid quantity. |
 | `bid_vwap` | `decimal128(38,18)` | Yes | Quantity-weighted price of live bid Orders. |
 | `bid_last_best_px` | `decimal128(38,18)` | Yes | Latest non-null best bid carried across Book events. |
 | `bid_last_px` | `decimal128(38,18)` | Yes | Latest non-null bid Execution price carried forward. |
 | `bid_last_ccy` | `int64` | Yes | Currency paired with the carried bid Execution price. |
+| `bid_last_unit` | `string` | Yes | Quantity unit paired with the latest quantified bid Execution. |
 | `ask_count` | `int64` | No | Number of live ask Orders. |
 | `ask_ccy` | `int64` | Yes | Last known ask-side price currency. |
+| `ask_unit` | `string` | Yes | Last known ask-side quantity unit. |
 | `ask_px` | `decimal128(38,18)` | Yes | Best live ask price. |
 | `ask_qty` | `decimal128(38,18)` | Yes | Total live ask quantity. |
 | `ask_vwap` | `decimal128(38,18)` | Yes | Quantity-weighted price of live ask Orders. |
 | `ask_last_best_px` | `decimal128(38,18)` | Yes | Latest non-null best ask carried across Book events. |
 | `ask_last_px` | `decimal128(38,18)` | Yes | Latest non-null ask Execution price carried forward. |
 | `ask_last_ccy` | `int64` | Yes | Currency paired with the carried ask Execution price. |
-| `spread` | `decimal128(38,18)` | Yes | Current-or-last-known best ask minus bid. |
+| `ask_last_unit` | `string` | Yes | Quantity unit paired with the latest quantified ask Execution. |
+| `spread` | `decimal128(38,18)` | Yes | Signed current-or-last-known best ask minus bid; negative means bid exceeds ask. |
 | `mid_px` | `decimal128(38,18)` | Yes | Midpoint of known side bests, or the sole known side price. |
 | `imbalance` | `decimal128(38,18)` | Yes | Normalized bid-versus-ask live quantity imbalance. |
 | `bid_limits` | `list<struct<OrderLimit>>` | No | Compact sorted bid depth for fast reads and display. |

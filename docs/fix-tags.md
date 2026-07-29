@@ -88,6 +88,9 @@ TT documents `OrderQty(38)` as total order quantity and
 
 Execution quantity remains newly filled quantity from `LastQty(32)` or fill
 groups. `CumQty(14)` is never treated as a new fill.
+During Book replay, a terminal fill linked by the Order lifecycle uses the
+matched Order's working price in preference to `LastPx(31)`. The raw FIX tag
+remains preserved on the source Message for audit.
 
 These rules follow TT’s official
 [New Order Single (D)](https://library.tradingtechnologies.com/tt-fix/order-routing/Msg_NewOrderSingle_D.html)

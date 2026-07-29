@@ -9,7 +9,10 @@ import type {
   PipelineStage,
   RecordError,
 } from "@/lib/types";
-import { instrumentQuoteCurrency } from "@/lib/utils";
+import {
+  instrumentQuantityUnit,
+  instrumentQuoteCurrency,
+} from "@/lib/utils";
 
 type Tags = Map<number, string[]>;
 
@@ -446,7 +449,12 @@ function parseLine(line: string): ParsedMessage[] | null {
     user: tag(tags, 448, 553, 50, 57),
     tif: timeInForce(tag(tags, 59)),
     ccy: tag(tags, 15),
-    unit: tag(tags, 996),
+    unit:
+      tag(tags, 996) ??
+      instrumentQuantityUnit(
+        tag(tags, 48, 55),
+        tag(tags, 15),
+      ),
     orderId: tag(tags, 37),
     clientId: tag(tags, 11, 526, 41),
     venueId: tag(tags, 198, 37),
@@ -637,7 +645,9 @@ function snapshot(
   orderEvents: ParsedMessage[],
   lastTradePx: Record<"BUY" | "SELL", number | null>,
   lastTradeCcy: Record<"BUY" | "SELL", string | null>,
+  lastTradeUnit: Record<"BUY" | "SELL", string | null>,
   lastKnownCcy: Record<"BUY" | "SELL", string | null>,
+  lastKnownUnit: Record<"BUY" | "SELL", string | null>,
   lastBestPx: Record<"BUY" | "SELL", number | null>,
   sourceUnixMs: number | null = null,
 ): BookSnapshot {
@@ -698,6 +708,12 @@ function snapshot(
   const instrumentCcy = instrumentQuoteCurrency(instrument);
   const bidCcy = lastKnownCcy.BUY ?? instrumentCcy;
   const askCcy = lastKnownCcy.SELL ?? instrumentCcy;
+  const instrumentUnit = instrumentQuantityUnit(
+    instrument,
+    instrumentCcy,
+  );
+  const bidUnit = lastKnownUnit.BUY ?? instrumentUnit;
+  const askUnit = lastKnownUnit.SELL ?? instrumentUnit;
   const bidLastCcy =
     lastTradePx.BUY === null
       ? null
@@ -712,6 +728,11 @@ function snapshot(
     time: new Date(unixMs).toISOString(),
     instrument,
     ccy: bidCcy ?? askCcy,
+    unit:
+      lastTradeUnit.BUY ??
+      lastTradeUnit.SELL ??
+      bidUnit ??
+      askUnit,
     bids,
     asks,
     liveOrders: [...orders.values()].map(bookOrder),
@@ -734,6 +755,8 @@ function snapshot(
     askQty: ask.qty,
     bidCcy,
     askCcy,
+    bidUnit,
+    askUnit,
     bidVwap: bid.vwap,
     askVwap: ask.vwap,
     bidLastBestPx: lastBestPx.BUY,
@@ -742,6 +765,8 @@ function snapshot(
     askLastPx: lastTradePx.SELL,
     bidLastCcy,
     askLastCcy,
+    bidLastUnit: lastTradeUnit.BUY,
+    askLastUnit: lastTradeUnit.SELL,
     vwap:
       vwapQty && (bid.vwap !== null || ask.vwap !== null)
         ? (
@@ -791,8 +816,9 @@ function generateBooks(messages: ParsedMessage[]) {
           (left.rtype === "ORDER" ? 0 : 1) -
             (right.rtype === "ORDER" ? 0 : 1) ||
           left.hash.localeCompare(right.hash),
-      );
+    );
     const orders = new Map<string, ParsedMessage>();
+    const lastWorkingOrders = new Map<string, ParsedMessage>();
     let executions: ParsedMessage[] = [];
     let orderEvents: ParsedMessage[] = [];
     let executionHashes = new Set<string>();
@@ -807,6 +833,18 @@ function generateBooks(messages: ParsedMessage[]) {
     const lastKnownCcy: Record<"BUY" | "SELL", string | null> = {
       BUY: instrumentQuoteCurrency(instrument),
       SELL: instrumentQuoteCurrency(instrument),
+    };
+    const lastTradeUnit: Record<"BUY" | "SELL", string | null> = {
+      BUY: null,
+      SELL: null,
+    };
+    const defaultUnit = instrumentQuantityUnit(
+      instrument,
+      instrumentQuoteCurrency(instrument),
+    );
+    const lastKnownUnit: Record<"BUY" | "SELL", string | null> = {
+      BUY: defaultUnit,
+      SELL: defaultUnit,
     };
     const lastBestPx: Record<"BUY" | "SELL", number | null> = {
       BUY: null,
@@ -828,7 +866,9 @@ function generateBooks(messages: ParsedMessage[]) {
               orderEvents,
               lastTradePx,
               lastTradeCcy,
+              lastTradeUnit,
               lastKnownCcy,
+              lastKnownUnit,
               lastBestPx,
             ),
           );
@@ -847,7 +887,9 @@ function generateBooks(messages: ParsedMessage[]) {
                 [],
                 lastTradePx,
                 lastTradeCcy,
+                lastTradeUnit,
                 lastKnownCcy,
+                lastKnownUnit,
                 lastBestPx,
                 currentUnix,
               ),
@@ -866,6 +908,12 @@ function generateBooks(messages: ParsedMessage[]) {
         (message.side === "BUY" || message.side === "SELL")
       ) {
         lastKnownCcy[message.side] = message.ccy;
+      }
+      if (
+        message.unit &&
+        (message.side === "BUY" || message.side === "SELL")
+      ) {
+        lastKnownUnit[message.side] = message.unit;
       }
       if (message.rtype === "ORDER") {
         const previous = orders.get(message.lifecycle);
@@ -923,6 +971,13 @@ function generateBooks(messages: ParsedMessage[]) {
                 lastKnownCcy[effectiveSide]
               : null),
           qty: nextQty,
+          unit:
+            message.unit ??
+            previous?.unit ??
+            (effectiveSide === "BUY" || effectiveSide === "SELL"
+              ? lastTradeUnit[effectiveSide] ??
+                lastKnownUnit[effectiveSide]
+              : null),
           state: nextState,
           rejectReason,
           indicative:
@@ -937,6 +992,7 @@ function generateBooks(messages: ParsedMessage[]) {
           (updated.px !== null || updated.qty !== null)
         ) {
           orders.set(message.lifecycle, updated);
+          lastWorkingOrders.set(message.lifecycle, updated);
         } else {
           orders.delete(message.lifecycle);
         }
@@ -944,18 +1000,44 @@ function generateBooks(messages: ParsedMessage[]) {
         changed = true;
       } else if (message.rtype === "EXECUTION") {
         if (executionHashes.has(message.hash)) continue;
-        executions.push(message);
+        const linkedOrder = message.orderLifecycle
+          ? lastWorkingOrders.get(message.orderLifecycle) ??
+            orders.get(message.orderLifecycle) ??
+            orderEvents.findLast(
+              (order) =>
+                order.lifecycle === message.orderLifecycle &&
+                order.px !== null,
+            )
+          : undefined;
+        const execution =
+          message.state === "FILLED" && linkedOrder?.px !== null &&
+          linkedOrder?.px !== undefined
+            ? {
+                ...message,
+                px: linkedOrder.px,
+                ccy: linkedOrder.ccy ?? message.ccy,
+                unit: linkedOrder.unit ?? message.unit,
+              }
+            : message;
+        executions.push(execution);
         executionHashes.add(message.hash);
         if (
-          message.px !== null &&
-          (message.side === "BUY" || message.side === "SELL")
+          execution.px !== null &&
+          (execution.side === "BUY" || execution.side === "SELL")
         ) {
-          lastTradePx[message.side] = message.px;
-          lastTradeCcy[message.side] =
-            message.ccy ?? lastKnownCcy[message.side];
+          lastTradePx[execution.side] = execution.px;
+          lastTradeCcy[execution.side] =
+            execution.ccy ?? lastKnownCcy[execution.side];
+        }
+        if (
+          execution.qty !== null &&
+          (execution.side === "BUY" || execution.side === "SELL")
+        ) {
+          lastTradeUnit[execution.side] =
+            execution.unit ?? lastKnownUnit[execution.side];
         }
         if (message.orderLifecycle) {
-          const order = orders.get(message.orderLifecycle);
+          const order = linkedOrder;
           if (order?.pairedExecutionHash === message.hash) {
             changed = true;
             continue;
@@ -996,7 +1078,9 @@ function generateBooks(messages: ParsedMessage[]) {
           orderEvents,
           lastTradePx,
           lastTradeCcy,
+          lastTradeUnit,
           lastKnownCcy,
+          lastKnownUnit,
           lastBestPx,
         ),
       );

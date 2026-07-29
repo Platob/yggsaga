@@ -33,10 +33,11 @@ def test_book_models_are_concrete_operation_dataclasses() -> None:
     assert is_dataclass(Book)
     assert not isabstract(BookSide)
     assert not isabstract(Book)
-    assert [field.name for field in fields(BookSide)][-6:] == [
+    assert [field.name for field in fields(BookSide)][-7:] == [
         "last_best_px",
         "last_px",
         "last_ccy",
+        "last_unit",
         "orders",
         "alive",
         "executions",
@@ -601,6 +602,7 @@ def test_book_side_forwards_last_trade_to_unpriced_quantified_orders() -> None:
         px=Decimal("101.25"),
         ccy=Currency.USD,
         qty=Decimal("1"),
+        unit="SHARE",
     )
     order = Order(
         hash=20,
@@ -615,9 +617,11 @@ def test_book_side_forwards_last_trade_to_unpriced_quantified_orders() -> None:
     assert side.add_executions([execution]) == 1
     assert side.last_px == Decimal("101.25")
     assert side.last_ccy is Currency.USD
+    assert side.last_unit == "SHARE"
     assert side.add_orders([order]) == 1
     assert side.orders[-1].px == Decimal("101.25")
     assert side.orders[-1].ccy is Currency.USD
+    assert side.orders[-1].unit == "SHARE"
     assert side.best_px() == Decimal("101.25")
 
     unpriced_execution = Execution(
@@ -631,6 +635,7 @@ def test_book_side_forwards_last_trade_to_unpriced_quantified_orders() -> None:
     assert side.add_executions([unpriced_execution]) == 1
     assert side.last_px == Decimal("101.25")
     assert side.last_ccy is Currency.USD
+    assert side.last_unit == "SHARE"
 
 
 def test_book_splits_two_sided_executions_without_lifecycle_merging() -> None:

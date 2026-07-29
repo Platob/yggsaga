@@ -458,6 +458,7 @@ def snapshot_row(row: dict[str, object]) -> dict[str, object]:
             if row["ccy"] is None
             else Currency(row["ccy"]).name
         ),
+        "unit": row["unit"],
         "bids": levels(row["bid_live_orders"], reverse=True),
         "asks": levels(row["ask_live_orders"], reverse=False),
         "liveOrders": bid_live_orders + ask_live_orders,
@@ -491,6 +492,8 @@ def snapshot_row(row: dict[str, object]) -> dict[str, object]:
             if row["ask_ccy"] is None
             else Currency(row["ask_ccy"]).name
         ),
+        "bidUnit": row["bid_unit"],
+        "askUnit": row["ask_unit"],
         "bidVwap": number(row["bid_vwap"]),
         "askVwap": number(row["ask_vwap"]),
         "bidLastBestPx": number(row["bid_last_best_px"]),
@@ -507,6 +510,8 @@ def snapshot_row(row: dict[str, object]) -> dict[str, object]:
             if row["ask_last_ccy"] is None
             else Currency(row["ask_last_ccy"]).name
         ),
+        "bidLastUnit": row["bid_last_unit"],
+        "askLastUnit": row["ask_last_unit"],
         "vwap": number(row["vwap"]),
         "lastExecPx": number(row["last_exec_px"]),
         "spread": number(row["spread"]),

@@ -63,7 +63,9 @@ missing quantity becomes zero. After inheritance, a record still missing
 price, quantity, and lifecycle state becomes `REJECTED` with a reason.
 
 Execution stores linked Order hashes and remains a timestamp-local fact; it
-does not inherit a previous Execution.
+does not inherit a previous Execution. For a terminal fill, Book replay uses
+the linked Order's working price when available, while the raw Message retains
+the source FIX fill price for audit.
 
 ## Trade
 
@@ -85,9 +87,10 @@ matching when the source does not provide a shared trade identifier.
 `BookSide.orders` and `BookSide.executions` are local event lists.
 `BookSide.alive` contains only the latest live Order per lifecycle in
 side-aware best-price priority.
-`BookSide.last_px` and `last_ccy` are the latest non-null Execution price and
-its currency for that side. They are carried together between timestamps and
-complete an unpriced Order only when that Order has a defined quantity.
+`BookSide.last_px`, `last_ccy`, and `last_unit` retain the latest Execution
+price, its price currency, and the latest quantified Execution unit for that
+side. They are carried between timestamps and complete sparse Orders without
+mixing price and quantity dimensions.
 `BookSide.last_best_px` separately retains the latest non-null live best for
 that side. `best_px()` remains the current live best, while
 `effective_best_px()` falls back to the retained value without creating
@@ -98,13 +101,16 @@ At Book level, `vwap()` weights every priced live Order across both sides.
 defined side returns that price; two sides return their arithmetic mean.
 `reference_px()` averages the effective bid and ask, or returns the sole known
 side price when only one has ever been defined.
+`spread()` is directional: effective ask minus effective bid. A negative value
+therefore states that the bid exceeds the ask and the Book is crossed; zero is
+locked and a positive value is the normal ask-above-bid condition.
 
 One Book row contains:
 
 | Group | Columns |
 |---|---|
 | identity | hash, xhash, Unix, snapshot Unix, instrument |
-| bid/ask KPIs | count, currency, best price, last best, total quantity, VWAP, last Execution price/currency |
+| bid/ask KPIs | count, currency, unit, best price, last best, total quantity, VWAP, last Execution price/currency/unit |
 | book KPIs | cross-side VWAP and side-last Execution mean price |
 | cross KPIs | current-or-last-best spread, reference price, imbalance |
 | compact depth | bid/ask `OrderLimit` lists |

@@ -127,19 +127,26 @@ def validate_live_books(books: pl.DataFrame) -> int:
         "ask_limits",
         "bid_live_orders",
         "ask_live_orders",
+        "bid_order_events",
+        "ask_order_events",
         "vwap",
         "last_exec_px",
         "ccy",
+        "unit",
         "bid_ccy",
         "ask_ccy",
+        "bid_unit",
+        "ask_unit",
         "bid_px",
         "ask_px",
         "bid_last_best_px",
         "ask_last_best_px",
         "bid_last_px",
         "bid_last_ccy",
+        "bid_last_unit",
         "ask_last_px",
         "ask_last_ccy",
+        "ask_last_unit",
         "spread",
         "mid_px",
     ).iter_rows(named=True):
@@ -151,6 +158,8 @@ def validate_live_books(books: pl.DataFrame) -> int:
         for side in ("bid", "ask"):
             limits = row[f"{side}_limits"]
             live_orders = row[f"{side}_live_orders"]
+            order_events = row[f"{side}_order_events"]
+            executions = row[f"{side}_executions"]
             expected = row[f"{side}_count"]
             xhashes = {limit["xhash"] for limit in limits}
             order_xhashes = {
@@ -172,6 +181,26 @@ def validate_live_books(books: pl.DataFrame) -> int:
                 raise ValueError(
                     f"{side} limits contain non-positive live quantity"
                 )
+            order_prices = {
+                order["xhash"]: order["px"]
+                for order in order_events
+                if order["px"] is not None
+            }
+            for execution in executions:
+                if (
+                    execution["state"] != int(State.FILLED)
+                ):
+                    continue
+                linked_prices = {
+                    order_prices[linked]
+                    for linked in execution["orders"]
+                    if linked in order_prices
+                }
+                if linked_prices and execution["px"] not in linked_prices:
+                    raise ValueError(
+                        f"{side} filled Execution price does not "
+                        "match its Order"
+                    )
             live_count += expected
         priced_orders = [
             order
@@ -222,6 +251,7 @@ def validate_live_books(books: pl.DataFrame) -> int:
                 "Book last Execution mean does not match side prices"
             )
         for side in ("bid", "ask"):
+            executions = row[f"{side}_executions"]
             current_best = row[f"{side}_px"]
             last_best = row[f"{side}_last_best_px"]
             if current_best is not None and last_best != current_best:
@@ -241,6 +271,30 @@ def validate_live_books(books: pl.DataFrame) -> int:
             ):
                 raise ValueError(
                     f"{side} carried currency is missing from Book"
+                )
+            if (
+                row[f"{side}_last_unit"] is not None
+                and row[f"{side}_unit"] is None
+            ):
+                raise ValueError(
+                    f"{side} carried quantity unit is missing from Book"
+                )
+            explicit_execution_units = {
+                execution["unit"]
+                for execution in executions
+                if execution["qty"] is not None
+                and execution["unit"] is not None
+            }
+            if (
+                explicit_execution_units
+                and row[f"{side}_last_unit"]
+                not in explicit_execution_units
+            ):
+                raise ValueError(
+                    f"{side} last quantity unit "
+                    f"{row[f'{side}_last_unit']!r} does not match "
+                    f"current execution units "
+                    f"{sorted(explicit_execution_units)!r}"
                 )
         effective_bests = [
             (

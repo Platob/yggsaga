@@ -4,13 +4,16 @@ import {
   Activity,
   BarChart3,
   BookOpen,
+  CandlestickChart,
   ChevronRight,
   CirclePause,
   CirclePlay,
   Clock3,
   Database,
   Gauge,
+  Globe2,
   Layers3,
+  LineChart,
   Radio,
   RefreshCw,
   Search,
@@ -22,6 +25,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useDiskManifest } from "@/hooks/use-disk-manifest";
+import { buildBookCandles } from "@/lib/candles";
 import { fetchInstrumentBook } from "@/lib/disk-data";
 import type {
   BookExecution,
@@ -48,6 +52,7 @@ import {
   formatUtcDate,
   formatUtcDateTime,
   formatUtcTime,
+  instrumentQuantityUnit,
   instrumentQuoteCurrency,
 } from "@/lib/utils";
 
@@ -378,14 +383,19 @@ function TradingKpis({
   const spread =
     snapshot?.spread === null || snapshot?.spread === undefined
       ? null
-      : Math.abs(snapshot.spread);
+      : snapshot.spread;
   const values = [
     {
       label: "Spread",
       value: formatPrice(spread),
-      detail: snapshot?.spread !== null && (snapshot?.spread ?? 0) < 0
-        ? "crossed market"
-        : "best ask − bid",
+      detail:
+        snapshot?.spread === null || snapshot?.spread === undefined
+          ? "bid − ask"
+          : snapshot.spread < 0
+            ? "crossed market"
+            : snapshot.spread === 0
+              ? "locked market"
+              : "ask above bid",
       icon: <Activity size={15} />,
     },
     {
@@ -538,13 +548,12 @@ function BookSideSummary({
     side,
     instrument,
   );
-  const unit =
-    sideOrders.find((order) => order.unit)?.unit ??
-    sideExecutions.find((execution) => execution.unit)?.unit ??
-    snapshot?.liveOrders.find(
-      (order) => order.side === expectedSide && order.unit,
-    )?.unit ??
-    "QTY";
+  const unit = sideBookUnit(snapshot, side, instrument);
+  const lastExecUnit = sideLastExecutionUnit(
+    snapshot,
+    side,
+    instrument,
+  );
   const indicative = levels.reduce(
     (total, level) => total + level.indicativeOrders,
     0,
@@ -572,7 +581,7 @@ function BookSideSummary({
           <>
             <div className="side-kpi-grid">
               <SideKpi
-                label={`${currentBestPx === null ? "Best fallback" : "Best"} · ${ccy}`}
+                label={`${currentBestPx === null ? "Last best" : "Best"} · ${ccy}`}
                 value={formatPrice(effectiveBestPx)}
               />
               <SideKpi
@@ -627,7 +636,7 @@ function BookSideSummary({
                   <small key={execution.hash}>
                     {execution.state} · {formatPrice(execution.px)}{" "}
                     {execution.ccy ?? ccy} / {formatPrice(execution.qty)}{" "}
-                    {execution.unit ?? unit}
+                    {execution.unit ?? lastExecUnit}
                   </small>
                 ))}
               </div>
@@ -688,6 +697,36 @@ function sideLastExecutionCurrency(
   );
 }
 
+function sideBookUnit(
+  snapshot: BookSnapshot | undefined,
+  side: BookSideName,
+  instrument: string,
+) {
+  const sideUnit =
+    side === "bid" ? snapshot?.bidUnit : snapshot?.askUnit;
+  return (
+    sideUnit ??
+    snapshot?.unit ??
+    instrumentQuantityUnit(
+      instrument,
+      sideBookCurrency(snapshot, side, instrument),
+    ) ??
+    "QTY"
+  );
+}
+
+function sideLastExecutionUnit(
+  snapshot: BookSnapshot | undefined,
+  side: BookSideName,
+  instrument: string,
+) {
+  const executionUnit =
+    side === "bid"
+      ? snapshot?.bidLastUnit
+      : snapshot?.askLastUnit;
+  return executionUnit ?? sideBookUnit(snapshot, side, instrument);
+}
+
 function BookSideModal({
   instrument,
   side,
@@ -732,11 +771,12 @@ function BookSideModal({
     side,
     instrument,
   );
-  const unit =
-    orderEvents.find((order) => order.unit)?.unit ??
-    executions.find((execution) => execution.unit)?.unit ??
-    liveOrders.find((order) => order.unit)?.unit ??
-    "QTY";
+  const unit = sideBookUnit(snapshot, side, instrument);
+  const lastExecUnit = sideLastExecutionUnit(
+    snapshot,
+    side,
+    instrument,
+  );
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -780,7 +820,7 @@ function BookSideModal({
 
         <div className="side-modal-kpis">
           <SideKpi
-            label={`${currentBestPx === null ? "Best fallback" : "Best"} · ${ccy}`}
+            label={`${currentBestPx === null ? "Last best" : "Best"} · ${ccy}`}
             value={formatPrice(effectiveBestPx)}
           />
           <SideKpi
@@ -896,7 +936,8 @@ function BookSideModal({
                   <span>
                     <strong>{formatPrice(execution.px)}</strong>
                     <small>
-                      {formatPrice(execution.qty)} {execution.unit ?? unit}
+                      {formatPrice(execution.qty)}{" "}
+                      {execution.unit ?? lastExecUnit}
                     </small>
                   </span>
                   <span>
@@ -1023,7 +1064,7 @@ function OrderBookPanel({
                   ? "One-sided market"
                   : snapshot.spread < 0
                     ? `${formatPrice(Math.abs(snapshot.spread))} crossed`
-                    : `${formatPrice(snapshot.spread)} spread`}
+                    : `${formatPrice(snapshot.spread)} ask − bid`}
               </strong>
               <span />
             </div>
@@ -1217,6 +1258,28 @@ function MarketChartPanel({
   loading: boolean;
 }) {
   const current = timeline[cursor];
+  const [chartMode, setChartMode] = useState<"candles" | "bbo">(
+    "candles",
+  );
+  const [asianMode, setAsianMode] = useState(false);
+
+  useEffect(() => {
+    setAsianMode(
+      window.localStorage.getItem("saga-candle-palette") === "asian",
+    );
+  }, []);
+
+  function toggleAsianMode() {
+    setAsianMode((value) => {
+      const next = !value;
+      window.localStorage.setItem(
+        "saga-candle-palette",
+        next ? "asian" : "standard",
+      );
+      return next;
+    });
+  }
+
   return (
     <Card className="market-chart-panel">
       <CardHeader>
@@ -1227,15 +1290,55 @@ function MarketChartPanel({
             Best bid, ask, mid, and depth imbalance.
           </CardDescription>
         </div>
-        <Badge variant="secondary">
-          {timeline.length
-            ? `${cursor + 1} / ${numberFormat.format(timeline.length)}`
-            : "No states"}
-        </Badge>
+        <div className="chart-header-actions">
+          <div className="chart-mode-tabs" aria-label="Price chart mode">
+            <button
+              type="button"
+              className={cn(chartMode === "candles" && "active")}
+              onClick={() => setChartMode("candles")}
+              aria-pressed={chartMode === "candles"}
+            >
+              <CandlestickChart size={13} />
+              Candles
+            </button>
+            <button
+              type="button"
+              className={cn(chartMode === "bbo" && "active")}
+              onClick={() => setChartMode("bbo")}
+              aria-pressed={chartMode === "bbo"}
+            >
+              <LineChart size={13} />
+              BBO
+            </button>
+          </div>
+          {chartMode === "candles" && (
+            <Button
+              size="sm"
+              variant={asianMode ? "secondary" : "outline"}
+              onClick={toggleAsianMode}
+              aria-pressed={asianMode}
+              title="Swap positive and negative candle colors"
+            >
+              <Globe2 size={13} />
+              Asian mode
+            </Button>
+          )}
+          <Badge variant="secondary">
+            {timeline.length
+              ? `${cursor + 1} / ${numberFormat.format(timeline.length)}`
+              : "No states"}
+          </Badge>
+        </div>
       </CardHeader>
       <CardContent>
         {loading ? (
           <Skeleton className="chart-skeleton" />
+        ) : chartMode === "candles" ? (
+          <CandleChart
+            timeline={timeline}
+            cursor={cursor}
+            asianMode={asianMode}
+          />
         ) : (
           <TradingChart timeline={timeline} cursor={cursor} />
         )}
@@ -1277,14 +1380,161 @@ function MarketChartPanel({
             </span>
           </div>
         </div>
-        <div className="chart-legend">
-          <span className="bid"><i /> Best bid</span>
-          <span className="mid"><i /> Mid</span>
-          <span className="ask"><i /> Best ask</span>
-          <span><BarChart3 size={13} /> Imbalance</span>
-        </div>
+        {chartMode === "candles" ? (
+          <div
+            className={cn(
+              "chart-legend candle-legend",
+              asianMode && "asian",
+            )}
+          >
+            <span className="candle-up"><i /> Increase</span>
+            <span className="candle-down"><i /> Decrease</span>
+            <span><CandlestickChart size={13} /> Book reference OHLC</span>
+            <span>
+              {asianMode
+                ? "Asian palette · red positive"
+                : "Standard palette · green positive"}
+            </span>
+          </div>
+        ) : (
+          <div className="chart-legend">
+            <span className="bid"><i /> Best bid</span>
+            <span className="mid"><i /> Reference</span>
+            <span className="ask"><i /> Best ask</span>
+            <span><BarChart3 size={13} /> Imbalance</span>
+          </div>
+        )}
       </CardContent>
     </Card>
+  );
+}
+
+function CandleChart({
+  timeline,
+  cursor,
+  asianMode,
+}: {
+  timeline: BookSnapshot[];
+  cursor: number;
+  asianMode: boolean;
+}) {
+  const candles = useMemo(
+    () => buildBookCandles(timeline),
+    [timeline],
+  );
+  const prices = candles.flatMap((candle) => [
+    candle.high,
+    candle.low,
+  ]);
+  const rawMin = prices.length ? Math.min(...prices) : 0;
+  const rawMax = prices.length ? Math.max(...prices) : 1;
+  const padding = Math.max(
+    Number.EPSILON,
+    (rawMax - rawMin) * 0.08,
+  );
+  const min = rawMin - padding;
+  const max = rawMax + padding;
+  const range = Math.max(Number.EPSILON, max - min);
+  const y = (price: number) => 92 - ((price - min) / range) * 82;
+  const bodyWidth = Math.max(
+    0.55,
+    Math.min(2.2, 72 / Math.max(1, candles.length)),
+  );
+  const directActiveIndex = candles.findIndex(
+    (candle) =>
+      cursor >= candle.startIndex && cursor <= candle.endIndex,
+  );
+  const previousActiveIndex = candles.findLastIndex(
+    (candle) => candle.endIndex <= cursor,
+  );
+  const activeIndex = directActiveIndex >= 0
+    ? directActiveIndex
+    : previousActiveIndex >= 0
+      ? previousActiveIndex
+      : candles.length
+        ? 0
+        : -1;
+  const activeCandle = activeIndex >= 0
+    ? candles[activeIndex]
+    : undefined;
+
+  return (
+    <div className="candle-chart-shell">
+      <div className="candle-readout">
+        {activeCandle ? (
+          <>
+            <span>O <strong>{formatPrice(activeCandle.open)}</strong></span>
+            <span>H <strong>{formatPrice(activeCandle.high)}</strong></span>
+            <span>L <strong>{formatPrice(activeCandle.low)}</strong></span>
+            <span>C <strong>{formatPrice(activeCandle.close)}</strong></span>
+            <span>{activeCandle.observations} states</span>
+          </>
+        ) : (
+          <span>No priced Book states</span>
+        )}
+      </div>
+      <svg
+        className={cn(
+          "trading-chart candlestick-chart",
+          asianMode && "asian",
+        )}
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`Book reference price candlesticks using ${asianMode ? "Asian" : "standard"} colors`}
+      >
+        {[20, 40, 60, 80].map((gridY) => (
+          <line
+            key={gridY}
+            x1="0"
+            y1={gridY}
+            x2="100"
+            y2={gridY}
+            className="chart-gridline"
+          />
+        ))}
+        {candles.map((candle, index) => {
+          const x = ((index + 0.5) / candles.length) * 100;
+          const increasing = candle.close > candle.open;
+          const decreasing = candle.close < candle.open;
+          const className = increasing
+            ? "up"
+            : decreasing
+              ? "down"
+              : "flat";
+          const bodyTop = y(Math.max(candle.open, candle.close));
+          const bodyBottom = y(Math.min(candle.open, candle.close));
+          return (
+            <g
+              key={`${candle.startUnix}-${index}`}
+              className={cn(
+                "candle",
+                className,
+                index === activeIndex && "active",
+              )}
+            >
+              <title>
+                {`O ${formatPrice(candle.open)} H ${formatPrice(candle.high)} L ${formatPrice(candle.low)} C ${formatPrice(candle.close)}`}
+              </title>
+              <line
+                x1={x}
+                x2={x}
+                y1={y(candle.high)}
+                y2={y(candle.low)}
+                className="candle-wick"
+              />
+              <rect
+                x={x - bodyWidth / 2}
+                y={bodyTop}
+                width={bodyWidth}
+                height={Math.max(0.8, bodyBottom - bodyTop)}
+                className="candle-body"
+              />
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
@@ -1400,7 +1650,7 @@ function TradingChart({
       .join(" ");
   const midPoints = sampled
     .map((item, index) => {
-      if (item.midPx === null || (item.spread ?? -1) < 0) return null;
+      if (item.midPx === null || (item.spread ?? 0) < 0) return null;
       const x = (index / Math.max(1, sampled.length - 1)) * 100;
       const y = 84 - ((item.midPx - min) / range) * 70;
       return `${x},${y}`;

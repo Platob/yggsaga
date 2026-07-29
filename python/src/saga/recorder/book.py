@@ -116,24 +116,29 @@ _BOOK_SCHEMA = pa.schema(
         pa.field("sunix", pa.int64()),
         pa.field("instrument_symbol", pa.string(), nullable=False),
         pa.field("ccy", pa.int64()),
+        pa.field("unit", pa.string()),
         pa.field("vwap", pa.decimal128(38, 18)),
         pa.field("last_exec_px", pa.decimal128(38, 18)),
         pa.field("bid_count", pa.int64(), nullable=False),
         pa.field("bid_ccy", pa.int64()),
+        pa.field("bid_unit", pa.string()),
         pa.field("bid_px", pa.decimal128(38, 18)),
         pa.field("bid_qty", pa.decimal128(38, 18)),
         pa.field("bid_vwap", pa.decimal128(38, 18)),
         pa.field("bid_last_best_px", pa.decimal128(38, 18)),
         pa.field("bid_last_px", pa.decimal128(38, 18)),
         pa.field("bid_last_ccy", pa.int64()),
+        pa.field("bid_last_unit", pa.string()),
         pa.field("ask_count", pa.int64(), nullable=False),
         pa.field("ask_ccy", pa.int64()),
+        pa.field("ask_unit", pa.string()),
         pa.field("ask_px", pa.decimal128(38, 18)),
         pa.field("ask_qty", pa.decimal128(38, 18)),
         pa.field("ask_vwap", pa.decimal128(38, 18)),
         pa.field("ask_last_best_px", pa.decimal128(38, 18)),
         pa.field("ask_last_px", pa.decimal128(38, 18)),
         pa.field("ask_last_ccy", pa.int64()),
+        pa.field("ask_last_unit", pa.string()),
         pa.field("spread", pa.decimal128(38, 18)),
         pa.field("mid_px", pa.decimal128(38, 18)),
         pa.field("imbalance", pa.decimal128(38, 18)),
@@ -927,7 +932,25 @@ def _message_from_row(row: dict[str, object]) -> Message:
         None if fix_errors is None else dict(fix_errors)
     )
     values["fix_tags"] = dict(fix_tags or [])
-    return Message(**values)
+    message = Message(**values)
+    for name in (
+        "sunix",
+        "fix_version",
+        "sender_session_code",
+        "target_session_code",
+        "instrument_symbol",
+        "account_symbol",
+        "user_symbol",
+        "side",
+        "tif",
+        "px",
+        "ccy",
+        "qty",
+        "unit",
+    ):
+        if values.get(name) is None:
+            setattr(message, name, None)
+    return message
 
 
 def _new_book(message: Message) -> Book:
@@ -1005,6 +1028,13 @@ def _book_row(book: Book) -> dict[str, object]:
         or book.ask.ccy
         or book.ccy
     )
+    book_unit = (
+        book.bid.last_unit
+        or book.ask.last_unit
+        or book.bid.unit
+        or book.ask.unit
+        or book.unit
+    )
     return {
         "hash": book.hash,
         "xhash": book.xhash,
@@ -1012,12 +1042,14 @@ def _book_row(book: Book) -> dict[str, object]:
         "sunix": book.sunix,
         "instrument_symbol": book.instrument_symbol or book.symbol,
         "ccy": None if book_ccy is None else int(book_ccy),
+        "unit": book_unit,
         "vwap": _metric_decimal(book.vwap()),
         "last_exec_px": _metric_decimal(book.last_exec_px()),
         "bid_count": book.bid.order_count(),
         "bid_ccy": (
             None if book.bid.ccy is None else int(book.bid.ccy)
         ),
+        "bid_unit": book.bid.unit,
         "bid_px": bid_px,
         "bid_qty": bid_qty,
         "bid_vwap": _metric_decimal(book.bid.vwap()),
@@ -1028,10 +1060,12 @@ def _book_row(book: Book) -> dict[str, object]:
             if book.bid.last_ccy is None
             else int(book.bid.last_ccy)
         ),
+        "bid_last_unit": book.bid.last_unit,
         "ask_count": book.ask.order_count(),
         "ask_ccy": (
             None if book.ask.ccy is None else int(book.ask.ccy)
         ),
+        "ask_unit": book.ask.unit,
         "ask_px": ask_px,
         "ask_qty": ask_qty,
         "ask_vwap": _metric_decimal(book.ask.vwap()),
@@ -1042,6 +1076,7 @@ def _book_row(book: Book) -> dict[str, object]:
             if book.ask.last_ccy is None
             else int(book.ask.last_ccy)
         ),
+        "ask_last_unit": book.ask.last_unit,
         "spread": spread,
         "mid_px": mid_px,
         "imbalance": _metric_decimal(imbalance),

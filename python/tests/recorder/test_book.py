@@ -262,7 +262,9 @@ def test_instrument_book_recorder_yields_changed_unique_times(
     )
     assert batches[0].column("vwap")[0].as_py() == Decimal("10.6")
     assert batches[0].column("ccy")[0].as_py() == int(Currency.USD)
+    assert batches[0].column("unit")[0].as_py() == "SHARE"
     assert batches[1].column("bid_ccy")[0].as_py() == int(Currency.USD)
+    assert batches[1].column("bid_unit")[0].as_py() == "SHARE"
     assert batches[0].column("last_exec_px")[0].as_py() is None
     assert batches[1].column("last_exec_px")[0].as_py() == 10
     assert batches[0].column("bid_last_px")[0].as_py() is None
@@ -271,6 +273,7 @@ def test_instrument_book_recorder_yields_changed_unique_times(
         batches[1].column("bid_last_ccy")[0].as_py()
         == int(Currency.USD)
     )
+    assert batches[1].column("bid_last_unit")[0].as_py() == "SHARE"
     assert batches[1].column("ask_last_px")[0].as_py() is None
     assert batches[0].column("spread")[0].as_py() == 1
     assert batches[0].column("mid_px")[0].as_py() == Decimal("10.5")
@@ -555,7 +558,7 @@ def test_msft_fill_lifecycle_is_complete_in_flattened_tables(
         "52=20230309-09:44:16.207|56=SystemC|"
         "17=edc88fc5|11=c0114d7a|37=bdab2118|"
         "150=F|39=2|1=ACC003|55=MSFT|54=2|15=USD|"
-        "60=2023-03-09-09:44:42.317|",
+        "60=2023-03-09-09:44:42.317|31=435.00|32=1|",
     )
     content = BytesIO()
     with ZipFile(content, "w") as archive:
@@ -647,7 +650,7 @@ def test_filled_execution_closes_linked_order_without_last_quantity() -> None:
         (
             "8=FIX.4.4|35=8|49=VENUE|56=BUYER|"
             "11=CLIENT-1|37=ORDER-1|17=EXEC-1|"
-            "150=F|39=2|55=AAPL|54=1|"
+            "150=F|39=2|55=AAPL|54=1|31=101|32=1|"
         ),
         unix=20,
         runix=20,
@@ -667,6 +670,7 @@ def test_filled_execution_closes_linked_order_without_last_quantity() -> None:
     assert books[1].bid.orders[0].qty == Decimal(0)
     assert books[1].bid.executions[0].version == 0
     assert books[1].bid.executions[0].punix is None
+    assert books[1].bid.executions[0].px == Decimal("100")
 
 
 def test_instrument_book_recorder_requires_sorted_messages() -> None:

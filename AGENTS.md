@@ -124,8 +124,8 @@ At a new timestamp:
 2. clear local event lists;
 3. apply Orders using `with_previous()`;
 4. apply Executions without previous-Execution merging;
-5. retain each side's latest non-null Execution price together with its
-   currency and use both for an unpriced Order with defined quantity;
+5. retain each side's latest non-null Execution price/currency and latest
+   quantified Execution unit, using them to complete sparse Orders;
 6. retain each side's latest non-null best price independently and use it
    when that side has no current live best;
 7. synthesize linked Order consumption only when remaining quantity is not
@@ -133,11 +133,15 @@ At a new timestamp:
 8. update side KPIs incrementally.
 
 Persist best price, count, total quantity, side VWAP, cross-side Book VWAP,
-last-known side bests, side-last Execution prices and currencies, their
+last-known side bests, side-last Execution prices, currencies, and units, their
 Book-level mean, spread, reference price, imbalance, compact `OrderLimit`s,
 full live Orders, and full local Order/Execution events. The Book reference
 price is the midpoint of current-or-last-known side bests, or the sole known
-side price. Frontend labels use “Last exec”, not “Last trade”.
+side price. Spread is signed `effective ask - effective bid`: negative means
+the bid exceeds the ask, zero is locked, and positive is a normal ask-above-
+bid market. A filled Execution linked to a known Order uses that Order's
+working price even when the FIX fill carries a different price. Frontend
+labels use “Last exec”, not “Last trade”.
 
 Scheduled snapshots are epoch-aligned, default to one hour, require live
 Orders, keep `sunix`, and contain no local events.
@@ -190,6 +194,9 @@ Routes are Overview, Ingestion, Trading, Trades, Audit, and Presentation.
 - Trading loads only one instrument and distinguishes empty, one-sided,
   two-sided, and crossed Books; show local Orders/Executions with currency and
   quantity units.
+- Trading provides BBO and Book-reference OHLC candlestick replay. Standard
+  candles are green for increases and red for decreases; Asian mode swaps the
+  two meanings without changing bid/ask semantics elsewhere.
 - Rejected Book Order events retain an explicit `reject_reason`; surface it
   prominently in Book-side and flattened Order modals when defined.
 - Trades reads the final Trade resource and audits exact-Unix BUY/SELL flows.

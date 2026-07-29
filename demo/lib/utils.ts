@@ -56,6 +56,22 @@ export function instrumentQuoteCurrency(
   );
 }
 
+export function instrumentQuantityUnit(
+  instrument: string | null | undefined,
+  priceCurrency?: string | null,
+) {
+  const compact = (instrument ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
+  if (compact.length === 6) {
+    const quote = instrumentQuoteCurrency(compact);
+    if (quote && compact.endsWith(quote)) {
+      return compact.slice(0, compact.length - quote.length);
+    }
+  }
+  return compact && priceCurrency ? "SHARE" : null;
+}
+
 function utcDate(value: string | number): Date | null {
   try {
     const date =
