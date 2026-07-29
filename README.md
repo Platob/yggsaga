@@ -163,7 +163,7 @@ are signed int64. Encoded enums use compact integer representations.
 | Transaction-time Trade rows | 478 |
 | Order / Execution partitions | 7 / 7 |
 | Maximum live Orders / final live Orders | 5 / 0 |
-| Python tests | 155 passed |
+| Python tests | 157 passed |
 
 ## Frontend
 

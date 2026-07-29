@@ -132,10 +132,16 @@ def validate_live_books(books: pl.DataFrame) -> int:
         "ccy",
         "bid_ccy",
         "ask_ccy",
+        "bid_px",
+        "ask_px",
+        "bid_last_best_px",
+        "ask_last_best_px",
         "bid_last_px",
         "bid_last_ccy",
         "ask_last_px",
         "ask_last_ccy",
+        "spread",
+        "mid_px",
     ).iter_rows(named=True):
         if row["bid_execution_count"] != len(row["bid_executions"]):
             raise ValueError("bid execution count does not match events")
@@ -216,6 +222,12 @@ def validate_live_books(books: pl.DataFrame) -> int:
                 "Book last Execution mean does not match side prices"
             )
         for side in ("bid", "ask"):
+            current_best = row[f"{side}_px"]
+            last_best = row[f"{side}_last_best_px"]
+            if current_best is not None and last_best != current_best:
+                raise ValueError(
+                    f"{side} last best does not match current best"
+                )
             if (
                 row[f"{side}_last_px"] is not None
                 and row[f"{side}_last_ccy"] is None
@@ -230,6 +242,40 @@ def validate_live_books(books: pl.DataFrame) -> int:
                 raise ValueError(
                     f"{side} carried currency is missing from Book"
                 )
+        effective_bests = [
+            (
+                row[f"{side}_px"]
+                if row[f"{side}_px"] is not None
+                else row[f"{side}_last_best_px"]
+            )
+            for side in ("bid", "ask")
+        ]
+        defined_bests = [
+            price for price in effective_bests if price is not None
+        ]
+        expected_mid = (
+            None
+            if not defined_bests
+            else (
+                sum(defined_bests, Decimal(0))
+                / Decimal(len(defined_bests))
+            ).quantize(Decimal("0.000000000000000001"))
+        )
+        if row["mid_px"] != expected_mid:
+            raise ValueError(
+                "Book reference price does not match known side bests"
+            )
+        expected_spread = (
+            None
+            if any(price is None for price in effective_bests)
+            else (
+                effective_bests[1] - effective_bests[0]
+            ).quantize(Decimal("0.000000000000000001"))
+        )
+        if row["spread"] != expected_spread:
+            raise ValueError(
+                "Book spread does not match known side bests"
+            )
         maximum_live = max(maximum_live, live_count)
     final_books = (
         books.sort(["instrument", "unix"])

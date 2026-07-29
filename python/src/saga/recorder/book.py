@@ -123,6 +123,7 @@ _BOOK_SCHEMA = pa.schema(
         pa.field("bid_px", pa.decimal128(38, 18)),
         pa.field("bid_qty", pa.decimal128(38, 18)),
         pa.field("bid_vwap", pa.decimal128(38, 18)),
+        pa.field("bid_last_best_px", pa.decimal128(38, 18)),
         pa.field("bid_last_px", pa.decimal128(38, 18)),
         pa.field("bid_last_ccy", pa.int64()),
         pa.field("ask_count", pa.int64(), nullable=False),
@@ -130,6 +131,7 @@ _BOOK_SCHEMA = pa.schema(
         pa.field("ask_px", pa.decimal128(38, 18)),
         pa.field("ask_qty", pa.decimal128(38, 18)),
         pa.field("ask_vwap", pa.decimal128(38, 18)),
+        pa.field("ask_last_best_px", pa.decimal128(38, 18)),
         pa.field("ask_last_px", pa.decimal128(38, 18)),
         pa.field("ask_last_ccy", pa.int64()),
         pa.field("spread", pa.decimal128(38, 18)),
@@ -982,16 +984,8 @@ def _book_row(book: Book) -> dict[str, object]:
     ask_px = book.ask.best_px()
     bid_qty = book.bid.total_qty()
     ask_qty = book.ask.total_qty()
-    spread = (
-        None
-        if bid_px is None or ask_px is None
-        else ask_px - bid_px
-    )
-    mid_px = (
-        None
-        if bid_px is None or ask_px is None
-        else (ask_px + bid_px) / Decimal(2)
-    )
+    spread = book.spread()
+    mid_px = book.reference_px()
     total_quantity = (bid_qty or Decimal(0)) + (
         ask_qty or Decimal(0)
     )
@@ -1027,6 +1021,7 @@ def _book_row(book: Book) -> dict[str, object]:
         "bid_px": bid_px,
         "bid_qty": bid_qty,
         "bid_vwap": _metric_decimal(book.bid.vwap()),
+        "bid_last_best_px": book.bid.last_best_px,
         "bid_last_px": book.bid.last_px,
         "bid_last_ccy": (
             None
@@ -1040,6 +1035,7 @@ def _book_row(book: Book) -> dict[str, object]:
         "ask_px": ask_px,
         "ask_qty": ask_qty,
         "ask_vwap": _metric_decimal(book.ask.vwap()),
+        "ask_last_best_px": book.ask.last_best_px,
         "ask_last_px": book.ask.last_px,
         "ask_last_ccy": (
             None

@@ -61,6 +61,7 @@ For each side:
 |---|---|
 | active count | number of live Order lifecycles |
 | best price | highest bid or lowest ask |
+| last best bid/ask | latest non-null live best retained per side |
 | total quantity | sum of defined live quantity |
 | last Execution price/currency | latest non-null Execution price and its paired currency on that side |
 | VWAP | `sum(price × quantity) / sum(priced quantity)` |
@@ -71,12 +72,13 @@ Cross-book metrics:
 
 | KPI | Formula |
 |---|---|
-| spread | `best ask - best bid` |
-| midpoint | `(best ask + best bid) / 2` |
+| spread | effective ask minus effective bid, using last best as fallback |
+| reference price | mean of two effective bests, or the sole known side price |
 | imbalance | `(bid qty - ask qty) / (bid qty + ask qty)` |
 
-Crossed Books have negative spread and do not present a reference midpoint in
-the frontend.
+Crossed Books have negative spread and do not present a reference price in
+the replay chart. One-sided Books retain a reference price from the defined
+current or last-known side.
 
 ## Snapshot rules
 
@@ -112,7 +114,7 @@ Trading loads one instrument file at a time. It shows:
 - timestamp-local bid/ask Execution tapes;
 - carried last-Execution price/currency labels without generic placeholders;
 - explicit Book rejection reasons in side and audit modals;
-- spread, midpoint, imbalance, and operational KPIs.
+- spread, one/two-sided reference price, imbalance, and operational KPIs.
 
 The dark terminal visual system uses black surfaces, white data, red
 action/ask/error signals, and green bid/success signals.

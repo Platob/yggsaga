@@ -493,6 +493,8 @@ def snapshot_row(row: dict[str, object]) -> dict[str, object]:
         ),
         "bidVwap": number(row["bid_vwap"]),
         "askVwap": number(row["ask_vwap"]),
+        "bidLastBestPx": number(row["bid_last_best_px"]),
+        "askLastBestPx": number(row["ask_last_best_px"]),
         "bidLastPx": number(row["bid_last_px"]),
         "askLastPx": number(row["ask_last_px"]),
         "bidLastCcy": (

@@ -49,8 +49,8 @@ Grain: one normalized protocol role. Unique key: `(rtype, hash)`.
 | Group | Columns |
 |---|---|
 | identity | `hash`, `xhash`, `unix`, `sunix`, `instrument_symbol` |
-| book-level measures | `vwap`, `last_exec_px`, spread, midpoint, imbalance |
-| side measures | bid/ask count, currency, best price, quantity, VWAP, last Execution price/currency |
+| book-level measures | `vwap`, `last_exec_px`, spread, reference price, imbalance |
+| side measures | bid/ask count, currency, current best, last best, quantity, VWAP, last Execution price/currency |
 | depth | bid/ask `OrderLimit` arrays and full live Order arrays |
 | local events | bid/ask Order-event and Execution arrays |
 | partitions | `instrument`, `unix_date` |

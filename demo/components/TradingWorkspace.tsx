@@ -301,8 +301,10 @@ function MarketHeader({
   statistics?: InstrumentStatistics;
   loading: boolean;
 }) {
-  const bestBid = snapshot?.bids[0]?.px;
-  const bestAsk = snapshot?.asks[0]?.px;
+  const bestBid =
+    snapshot?.bids[0]?.px ?? snapshot?.bidLastBestPx;
+  const bestAsk =
+    snapshot?.asks[0]?.px ?? snapshot?.askLastBestPx;
   const state = marketState(snapshot);
   return (
     <Card className="market-command-bar">
@@ -517,6 +519,11 @@ function BookSideSummary({
   const lastPx = side === "bid"
     ? snapshot?.bidLastPx
     : snapshot?.askLastPx;
+  const currentBestPx = levels[0]?.px ?? null;
+  const lastBestPx = side === "bid"
+    ? snapshot?.bidLastBestPx
+    : snapshot?.askLastBestPx;
+  const effectiveBestPx = currentBestPx ?? lastBestPx;
   const expectedSide = side === "bid" ? "BUY" : "SELL";
   const sideOrders = (snapshot?.orderEvents ?? []).filter(
     (order) =>
@@ -564,7 +571,14 @@ function BookSideSummary({
         ) : (
           <>
             <div className="side-kpi-grid">
-              <SideKpi label={`Best · ${ccy}`} value={formatPrice(levels[0]?.px)} />
+              <SideKpi
+                label={`${currentBestPx === null ? "Best fallback" : "Best"} · ${ccy}`}
+                value={formatPrice(effectiveBestPx)}
+              />
+              <SideKpi
+                label={`Last best · ${ccy}`}
+                value={formatPrice(lastBestPx)}
+              />
               <SideKpi label={`Total · ${unit}`} value={formatPrice(quantity)} />
               <SideKpi label={`VWAP · ${ccy}`} value={formatPrice(vwap)} />
               <SideKpi
@@ -706,6 +720,11 @@ function BookSideModal({
   const lastPx = side === "bid"
     ? snapshot.bidLastPx
     : snapshot.askLastPx;
+  const currentBestPx = levels[0]?.px ?? null;
+  const lastBestPx = side === "bid"
+    ? snapshot.bidLastBestPx
+    : snapshot.askLastBestPx;
+  const effectiveBestPx = currentBestPx ?? lastBestPx;
   const label = side === "bid" ? "Bid" : "Ask";
   const ccy = sideBookCurrency(snapshot, side, instrument);
   const lastExecCcy = sideLastExecutionCurrency(
@@ -760,7 +779,14 @@ function BookSideModal({
         </header>
 
         <div className="side-modal-kpis">
-          <SideKpi label={`Best · ${ccy}`} value={formatPrice(levels[0]?.px)} />
+          <SideKpi
+            label={`${currentBestPx === null ? "Best fallback" : "Best"} · ${ccy}`}
+            value={formatPrice(effectiveBestPx)}
+          />
+          <SideKpi
+            label={`Last best · ${ccy}`}
+            value={formatPrice(lastBestPx)}
+          />
           <SideKpi label={`Total · ${unit}`} value={formatPrice(quantity)} />
           <SideKpi label={`VWAP · ${ccy}`} value={formatPrice(vwap)} />
           <SideKpi

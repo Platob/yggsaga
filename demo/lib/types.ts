@@ -83,6 +83,8 @@ export type BookSnapshot = {
   askCcy: string | null;
   bidVwap: number | null;
   askVwap: number | null;
+  bidLastBestPx: number | null;
+  askLastBestPx: number | null;
   bidLastPx: number | null;
   askLastPx: number | null;
   bidLastCcy: string | null;

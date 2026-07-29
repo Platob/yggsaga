@@ -68,6 +68,7 @@ class OrderLimit:
 class BookSide(Operation, Generic[O, E]):
     """One typed side of a composed order book."""
 
+    last_best_px: Decimal | None = None
     last_px: Decimal | None = None
     last_ccy: Currency | None = None
     orders: list[O] = field(default_factory=list)
@@ -79,6 +80,11 @@ class BookSide(Operation, Generic[O, E]):
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        if self.last_best_px is not None and not isinstance(
+            self.last_best_px,
+            Decimal,
+        ):
+            raise TypeError("last_best_px must be a Decimal or None")
         if self.last_px is not None and not isinstance(
             self.last_px,
             Decimal,
@@ -123,6 +129,10 @@ class BookSide(Operation, Generic[O, E]):
     def best_px(self) -> Decimal | None:
         """Return the incrementally maintained best price."""
         return self.px
+
+    def effective_best_px(self) -> Decimal | None:
+        """Return the current best or its latest known value."""
+        return self.px if self.px is not None else self.last_best_px
 
     def total_qty(self) -> Decimal | None:
         """Return the incrementally maintained active quantity."""
@@ -241,10 +251,18 @@ class BookSide(Operation, Generic[O, E]):
                 if (
                     order.px is None
                     and order.qty is not None
-                    and self.last_px is not None
+                    and (
+                        self.last_px is not None
+                        or self.last_best_px is not None
+                    )
                 ):
+                    reference_px = (
+                        self.last_px
+                        if self.last_px is not None
+                        else self.last_best_px
+                    )
                     priced = order.replace(
-                        px=self.last_px,
+                        px=reference_px,
                         ccy=(
                             order.ccy
                             or self.last_ccy
@@ -446,6 +464,8 @@ class BookSide(Operation, Generic[O, E]):
     def _refresh_best_px(self) -> None:
         best_order = next(iter(self.alive.values()), None)
         self.px = None if best_order is None else best_order.px
+        if self.px is not None:
+            self.last_best_px = self.px
 
     def _remove_alive_order(self, xhash: int) -> None:
         alive_keys = self.__dict__["_alive_keys_by_xhash"]
@@ -645,6 +665,28 @@ class Book(Operation, Generic[O, E]):
         if not prices:
             return None
         return sum(prices, Decimal(0)) / Decimal(len(prices))
+
+    def reference_px(self) -> Decimal | None:
+        """Return a two-sided midpoint or the only known side price."""
+        prices = [
+            price
+            for price in (
+                self.bid.effective_best_px(),
+                self.ask.effective_best_px(),
+            )
+            if price is not None
+        ]
+        if not prices:
+            return None
+        return sum(prices, Decimal(0)) / Decimal(len(prices))
+
+    def spread(self) -> Decimal | None:
+        """Return ask minus bid using current or last-known bests."""
+        bid_px = self.bid.effective_best_px()
+        ask_px = self.ask.effective_best_px()
+        if bid_px is None or ask_px is None:
+            return None
+        return ask_px - bid_px
 
     def add_many(
         self,

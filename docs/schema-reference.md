@@ -65,6 +65,7 @@ Hive partitions: `instrument/unix_date`.
 | `bid_px` | `decimal128(38,18)` | Yes | Best live bid price. |
 | `bid_qty` | `decimal128(38,18)` | Yes | Total live bid quantity. |
 | `bid_vwap` | `decimal128(38,18)` | Yes | Quantity-weighted price of live bid Orders. |
+| `bid_last_best_px` | `decimal128(38,18)` | Yes | Latest non-null best bid carried across Book events. |
 | `bid_last_px` | `decimal128(38,18)` | Yes | Latest non-null bid Execution price carried forward. |
 | `bid_last_ccy` | `int64` | Yes | Currency paired with the carried bid Execution price. |
 | `ask_count` | `int64` | No | Number of live ask Orders. |
@@ -72,10 +73,11 @@ Hive partitions: `instrument/unix_date`.
 | `ask_px` | `decimal128(38,18)` | Yes | Best live ask price. |
 | `ask_qty` | `decimal128(38,18)` | Yes | Total live ask quantity. |
 | `ask_vwap` | `decimal128(38,18)` | Yes | Quantity-weighted price of live ask Orders. |
+| `ask_last_best_px` | `decimal128(38,18)` | Yes | Latest non-null best ask carried across Book events. |
 | `ask_last_px` | `decimal128(38,18)` | Yes | Latest non-null ask Execution price carried forward. |
 | `ask_last_ccy` | `int64` | Yes | Currency paired with the carried ask Execution price. |
-| `spread` | `decimal128(38,18)` | Yes | Best ask minus best bid. |
-| `mid_px` | `decimal128(38,18)` | Yes | Arithmetic midpoint of the best bid and ask. |
+| `spread` | `decimal128(38,18)` | Yes | Current-or-last-known best ask minus bid. |
+| `mid_px` | `decimal128(38,18)` | Yes | Midpoint of known side bests, or the sole known side price. |
 | `imbalance` | `decimal128(38,18)` | Yes | Normalized bid-versus-ask live quantity imbalance. |
 | `bid_limits` | `list<struct<OrderLimit>>` | No | Compact sorted bid depth for fast reads and display. |
 | `ask_limits` | `list<struct<OrderLimit>>` | No | Compact sorted ask depth for fast reads and display. |

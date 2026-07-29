@@ -638,6 +638,7 @@ function snapshot(
   lastTradePx: Record<"BUY" | "SELL", number | null>,
   lastTradeCcy: Record<"BUY" | "SELL", string | null>,
   lastKnownCcy: Record<"BUY" | "SELL", string | null>,
+  lastBestPx: Record<"BUY" | "SELL", number | null>,
   sourceUnixMs: number | null = null,
 ): BookSnapshot {
   const bids = levels(orders, "BUY");
@@ -680,8 +681,12 @@ function snapshot(
   };
   const bid = stats("BUY");
   const ask = stats("SELL");
-  const bidPx = bids[0]?.px ?? null;
-  const askPx = asks[0]?.px ?? null;
+  const currentBidPx = bids[0]?.px ?? null;
+  const currentAskPx = asks[0]?.px ?? null;
+  if (currentBidPx !== null) lastBestPx.BUY = currentBidPx;
+  if (currentAskPx !== null) lastBestPx.SELL = currentAskPx;
+  const bidPx = currentBidPx ?? lastBestPx.BUY;
+  const askPx = currentAskPx ?? lastBestPx.SELL;
   const spread =
     bidPx === null || askPx === null ? null : askPx - bidPx;
   const totalQty = (bid.qty ?? 0) + (ask.qty ?? 0);
@@ -731,6 +736,8 @@ function snapshot(
     askCcy,
     bidVwap: bid.vwap,
     askVwap: ask.vwap,
+    bidLastBestPx: lastBestPx.BUY,
+    askLastBestPx: lastBestPx.SELL,
     bidLastPx: lastTradePx.BUY,
     askLastPx: lastTradePx.SELL,
     bidLastCcy,
@@ -748,8 +755,12 @@ function snapshot(
       : null,
     spread,
     midPx:
-      bidPx === null || askPx === null
+      bidPx === null && askPx === null
         ? null
+        : bidPx === null
+          ? askPx
+          : askPx === null
+            ? bidPx
         : (bidPx + askPx) / 2,
     imbalance: totalQty
       ? ((bid.qty ?? 0) - (ask.qty ?? 0)) / totalQty
@@ -797,6 +808,10 @@ function generateBooks(messages: ParsedMessage[]) {
       BUY: instrumentQuoteCurrency(instrument),
       SELL: instrumentQuoteCurrency(instrument),
     };
+    const lastBestPx: Record<"BUY" | "SELL", number | null> = {
+      BUY: null,
+      SELL: null,
+    };
     const timeline: BookSnapshot[] = [];
     let currentUnix: number | null = null;
     let changed = false;
@@ -814,6 +829,7 @@ function generateBooks(messages: ParsedMessage[]) {
               lastTradePx,
               lastTradeCcy,
               lastKnownCcy,
+              lastBestPx,
             ),
           );
         }
@@ -832,6 +848,7 @@ function generateBooks(messages: ParsedMessage[]) {
                 lastTradePx,
                 lastTradeCcy,
                 lastKnownCcy,
+                lastBestPx,
                 currentUnix,
               ),
             );
@@ -860,7 +877,8 @@ function generateBooks(messages: ParsedMessage[]) {
         const effectiveSide = message.side ?? previous?.side ?? null;
         const sideLastPx =
           effectiveSide === "BUY" || effectiveSide === "SELL"
-            ? lastTradePx[effectiveSide]
+            ? lastTradePx[effectiveSide] ??
+              lastBestPx[effectiveSide]
             : null;
         const nextPx =
           message.px ??
@@ -979,6 +997,7 @@ function generateBooks(messages: ParsedMessage[]) {
           lastTradePx,
           lastTradeCcy,
           lastKnownCcy,
+          lastBestPx,
         ),
       );
     }

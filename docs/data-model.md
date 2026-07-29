@@ -88,19 +88,25 @@ side-aware best-price priority.
 `BookSide.last_px` and `last_ccy` are the latest non-null Execution price and
 its currency for that side. They are carried together between timestamps and
 complete an unpriced Order only when that Order has a defined quantity.
+`BookSide.last_best_px` separately retains the latest non-null live best for
+that side. `best_px()` remains the current live best, while
+`effective_best_px()` falls back to the retained value without creating
+synthetic depth.
 
 At Book level, `vwap()` weights every priced live Order across both sides.
 `last_exec_px()` returns the mean of defined side-last Execution prices: one
 defined side returns that price; two sides return their arithmetic mean.
+`reference_px()` averages the effective bid and ask, or returns the sole known
+side price when only one has ever been defined.
 
 One Book row contains:
 
 | Group | Columns |
 |---|---|
 | identity | hash, xhash, Unix, snapshot Unix, instrument |
-| bid/ask KPIs | count, currency, best price, total quantity, VWAP, last Execution price/currency |
+| bid/ask KPIs | count, currency, best price, last best, total quantity, VWAP, last Execution price/currency |
 | book KPIs | cross-side VWAP and side-last Execution mean price |
-| cross KPIs | spread, midpoint, imbalance |
+| cross KPIs | current-or-last-best spread, reference price, imbalance |
 | compact depth | bid/ask `OrderLimit` lists |
 | full live state | bid/ask live Order structs |
 | local events | bid/ask Order and Execution structs |

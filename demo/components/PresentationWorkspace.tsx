@@ -220,7 +220,7 @@ export function PresentationWorkspace() {
             name="book/"
             grain="One instrument + event/snapshot Unix"
             keys="instrument + unix"
-            fields="BBO, spread, midpoint, imbalance, VWAP, live Orders, local events"
+            fields="BBO, last side bests, spread, reference price, imbalance, VWAP, live Orders, local events"
             use="Trading replay and market enrichment"
           />
           <ModelTable

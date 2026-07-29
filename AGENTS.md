@@ -126,14 +126,18 @@ At a new timestamp:
 4. apply Executions without previous-Execution merging;
 5. retain each side's latest non-null Execution price together with its
    currency and use both for an unpriced Order with defined quantity;
-6. synthesize linked Order consumption only when remaining quantity is not
+6. retain each side's latest non-null best price independently and use it
+   when that side has no current live best;
+7. synthesize linked Order consumption only when remaining quantity is not
    authoritative;
-7. update side KPIs incrementally.
+8. update side KPIs incrementally.
 
 Persist best price, count, total quantity, side VWAP, cross-side Book VWAP,
-side-last Execution prices and currencies, their Book-level mean, spread, midpoint,
-imbalance, compact `OrderLimit`s, full live Orders, and full local
-Order/Execution events. Frontend labels use “Last exec”, not “Last trade”.
+last-known side bests, side-last Execution prices and currencies, their
+Book-level mean, spread, reference price, imbalance, compact `OrderLimit`s,
+full live Orders, and full local Order/Execution events. The Book reference
+price is the midpoint of current-or-last-known side bests, or the sole known
+side price. Frontend labels use “Last exec”, not “Last trade”.
 
 Scheduled snapshots are epoch-aligned, default to one hour, require live
 Orders, keep `sunix`, and contain no local events.

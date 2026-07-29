@@ -139,7 +139,7 @@ unit. The Ingestion page renders these paths explicitly.
 
 | Control | Result |
 |---|---:|
-| Python tests | 155 passed |
+| Python tests | 157 passed |
 | TypeScript | passed |
 | production routes | Overview, Ingestion, Trading, Trades, Audit, Presentation built |
 | npm high-severity audit | 0 |

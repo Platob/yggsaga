@@ -252,6 +252,14 @@ def test_instrument_book_recorder_yields_changed_unique_times(
     assert batches[0].column("ask_count")[0].as_py() == 1
     assert batches[0].column("bid_qty")[0].as_py() == 2
     assert batches[0].column("ask_qty")[0].as_py() == 3
+    assert (
+        batches[0].column("bid_last_best_px")[0].as_py()
+        == Decimal("10")
+    )
+    assert (
+        batches[0].column("ask_last_best_px")[0].as_py()
+        == Decimal("11")
+    )
     assert batches[0].column("vwap")[0].as_py() == Decimal("10.6")
     assert batches[0].column("ccy")[0].as_py() == int(Currency.USD)
     assert batches[1].column("bid_ccy")[0].as_py() == int(Currency.USD)
@@ -586,6 +594,21 @@ def test_msft_fill_lifecycle_is_complete_in_flattened_tables(
 
     assert books.num_rows == 3
     assert books.column("ask_count").to_pylist() == [1, 1, 0]
+    assert books.column("ask_px").to_pylist() == [
+        Decimal("433.70"),
+        Decimal("433.70"),
+        None,
+    ]
+    assert books.column("ask_last_best_px").to_pylist() == [
+        Decimal("433.70"),
+        Decimal("433.70"),
+        Decimal("433.70"),
+    ]
+    assert books.column("mid_px").to_pylist() == [
+        Decimal("433.70"),
+        Decimal("433.70"),
+        Decimal("433.70"),
+    ]
     assert books.column("ask_last_px").to_pylist() == [
         None,
         None,

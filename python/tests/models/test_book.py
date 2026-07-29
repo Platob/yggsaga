@@ -33,7 +33,8 @@ def test_book_models_are_concrete_operation_dataclasses() -> None:
     assert is_dataclass(Book)
     assert not isabstract(BookSide)
     assert not isabstract(Book)
-    assert [field.name for field in fields(BookSide)][-5:] == [
+    assert [field.name for field in fields(BookSide)][-6:] == [
+        "last_best_px",
         "last_px",
         "last_ccy",
         "orders",
@@ -168,6 +169,74 @@ def test_book_exposes_cross_side_vwap_and_last_execution_mean() -> None:
 
     ask.last_px = Decimal("101")
     assert book.last_exec_px() == Decimal("100")
+
+
+def test_book_carries_side_bests_and_prices_one_sided_state() -> None:
+    bid = BookSide[Order, Execution](
+        **_fields(1),
+        side=Side.BUY,
+    )
+    ask = BookSide[Order, Execution](
+        **_fields(2),
+        side=Side.SELL,
+    )
+    book = Book[Order, Execution](**_fields(3), bid=bid, ask=ask)
+    bid_order = Order(
+        **_fields(10),
+        state=State.ACTIVE,
+        side=Side.BUY,
+        px=Decimal("100"),
+        qty=Decimal("2"),
+    )
+    cancelled = bid_order.replace(
+        hash=11,
+        unix=11,
+        runix=11,
+        state=State.CANCELLED,
+        qty=Decimal(0),
+    )
+    assert isinstance(cancelled, Order)
+
+    assert bid.add_orders([bid_order]) == 1
+    assert bid.best_px() == Decimal("100")
+    assert bid.last_best_px == Decimal("100")
+    assert book.reference_px() == Decimal("100")
+    assert book.spread() is None
+
+    assert bid.add_orders([cancelled]) == 1
+    assert bid.best_px() is None
+    assert bid.effective_best_px() == Decimal("100")
+    assert bid.last_best_px == Decimal("100")
+    assert book.reference_px() == Decimal("100")
+
+    ask_order = Order(
+        **_fields(20),
+        state=State.ACTIVE,
+        side=Side.SELL,
+        px=Decimal("104"),
+        qty=Decimal("1"),
+    )
+    assert ask.add_orders([ask_order]) == 1
+    assert book.reference_px() == Decimal("102")
+    assert book.spread() == Decimal("4")
+
+
+def test_last_best_prices_an_unpriced_quantified_order() -> None:
+    side = BookSide[Order, Execution](
+        **_fields(1),
+        side=Side.BUY,
+        last_best_px=Decimal("99.5"),
+    )
+    order = Order(
+        **_fields(2),
+        state=State.ACTIVE,
+        side=Side.BUY,
+        qty=Decimal("3"),
+    )
+
+    assert side.add_orders([order]) == 1
+    assert side.orders[-1].px == Decimal("99.5")
+    assert side.best_px() == Decimal("99.5")
 
 
 def test_book_sides_add_and_price_sort_operations() -> None:
